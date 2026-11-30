@@ -3867,15 +3867,6 @@ describe('cross-VM transaction validation', () => {
     ],
     [
       {
-        source: { chain: optimism, token: optimismUsdc },
-        destination: { chain: mainnet },
-        customDeadline: 9_999_999_999,
-      },
-      /same-chain transactions only/,
-      'customDeadline',
-    ],
-    [
-      {
         source: {
           ...mainnetSource,
           calls: [
@@ -4072,15 +4063,6 @@ describe('EVM prepare against the orchestrator', () => {
   })
 
   test.each([
-    [
-      'customDeadline on a cross-chain transaction',
-      {
-        source: { chain: mainnet, token: mainnetUsdc },
-        destination: { chain: optimism, calls: [] },
-        customDeadline: 9_999_999_999,
-      },
-      'customDeadline',
-    ],
     [
       'a delivery with no source',
       {
@@ -6352,6 +6334,17 @@ describe('account boundary adapters', () => {
     const customDeadline = 9_999_999_999
     const transaction = adaptTransaction(invocationContext(), {
       ...sameChainTransaction,
+      customDeadline,
+    })
+
+    expect(transaction.options?.customDeadline).toBe(customDeadline)
+  })
+
+  test('forwards customDeadline for cross-chain intents', () => {
+    const customDeadline = 9_999_999_999
+    const transaction = adaptTransaction(invocationContext(), {
+      source: { chain: mainnet, token: mainnetUsdc },
+      destination: { chain: optimism, token: optimismUsdc, amount: 1n },
       customDeadline,
     })
 
