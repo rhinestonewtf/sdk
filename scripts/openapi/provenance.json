@@ -1,10 +1,10 @@
 {
   "apiVersion": "2026-09.caucasus",
   "artifact": "caucasus.json",
-  "sha256": "873e3ba1e4149edac059918dedad9429cd589be86261c9017e68a2b4fe7e77e8",
+  "sha256": "11234c4b40830f2d376bd506824bcc493ee6cc87eee8e4223e5c314e9fb4ccca",
   "upstream": {
     "repository": "https://github.com/rhinestonewtf/openapi",
-    "commit": "5a903955cfab511bc14640a9043187f28a754c40"
+    "commit": "95eb6af1daef367e2dfa0f5cc935390572d779d0"
   },
   "generatedBy": "rhinestonewtf/openapi: published orchestrator document",
   "note": "Synced from the public OpenAPI repo by the Sync wire types workflow."
