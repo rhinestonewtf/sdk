@@ -545,13 +545,10 @@ function normalizeEvmOrigin(
     )
   }
 
-  if (
-    input.customDeadline !== undefined &&
-    source !== undefined &&
-    !sameChain(source.chain, destination.chain)
-  ) {
+  // The orchestrator decides which EVM routes can hold the deadline.
+  if (input.customDeadline !== undefined && destinationKind !== 'evm') {
     refuse(
-      '`customDeadline` applies to same-chain transactions only; this one spends on another chain.',
+      `\`customDeadline\` applies to EVM destinations only; this one is ${destinationKind}.`,
       'customDeadline',
     )
   }

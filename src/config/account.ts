@@ -1866,8 +1866,9 @@ interface EvmTransaction extends EvmTransactionOptions {
   destination: EvmTransactionDestination
   /**
    * Absolute unix timestamp (seconds) overriding the on-chain fill deadline
-   * (default 2 min). Same-chain only: a transaction whose `source.chain`
-   * differs from `destination.chain` is refused. Must be between
+   * (default 2 min). The orchestrator decides which routes can honour it; one
+   * that cannot is refused with a `422` `INVALID_CUSTOM_DEADLINE` rather than
+   * ignored. Must be between
    * `now + 120s` and `now + 86400s` (24h); out-of-range values are rejected
    * by the orchestrator with a `400`. When honored, the quoted `expiresAt`
    * and the bundle claim/nonce expiry track this value automatically.
