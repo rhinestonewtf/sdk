@@ -528,13 +528,42 @@ describe('source validation', () => {
 })
 
 describe('customDeadline', () => {
-  test('is refused cross-chain', () => {
-    const error = thrown(() =>
-      normalize({
-        customDeadline: 1_000,
+  test('is forwarded cross-chain between EVM chains', () => {
+    const tx = normalize({
+      customDeadline: 1_000,
+      source: { chain: arbitrum, token: usdcArbitrum },
+      destination: { chain: base, token: usdcBase, amount: 1n },
+    })
+    expect(tx.customDeadline).toBe(1_000)
+  })
+
+  test.each([
+    [
+      'Tron',
+      {
         source: { chain: arbitrum, token: usdcArbitrum },
-        destination: { chain: base, token: usdcBase, amount: 1n },
-      }),
+        destination: {
+          chain: tronMainnet,
+          token: usdcBase,
+          amount: 1n,
+          recipient: tronRecipient,
+        },
+      },
+    ],
+    [
+      'HyperCore',
+      {
+        source: { chain: hyperEvm, token: usdcHyperEvm },
+        destination: {
+          chain: hyperCorePerp,
+          token: hyperCoreToken,
+          amount: 1n,
+        },
+      },
+    ],
+  ])('is refused for a %s destination', (_name, transaction) => {
+    const error = thrown(() =>
+      normalize({ ...transaction, customDeadline: 1_000 }),
     )
     expect(error.context.field).toBe('customDeadline')
   })
