@@ -1,5 +1,11 @@
 # @rhinestone/sdk
 
+## 3.5.0
+
+### Minor Changes
+
+- b5ad243: Forward `customDeadline` on EVM-to-EVM cross-chain transactions instead of refusing them in the client. The orchestrator decides which routes can honour the deadline and refuses the rest with a `422` `INVALID_CUSTOM_DEADLINE`. A non-EVM or HyperCore destination is still refused locally.
+
 ## 3.4.1
 
 ### Patch Changes
