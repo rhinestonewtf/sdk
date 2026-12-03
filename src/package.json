@@ -171,7 +171,7 @@
     "access": "public"
   },
   "dependencies": {
-    "@rhinestone/shared-configs": "2.16.0",
+    "@rhinestone/shared-configs": "2.51.1",
     "solady": "^0.1.26"
   },
   "peerDependencies": {
