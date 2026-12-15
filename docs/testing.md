@@ -153,6 +153,12 @@ regenerate after an intended change, run
 bodies are projected through test-only `legacy-projection.ts`, and a hash guard
 fails on any change to `vectors.json`; nothing regenerates it.
 
+## IntentExecutor operation vectors
+
+`test/vectors/intent-executor-ops/` holds bytes produced by orchestrator v1's
+own builders, never by the SDK. `provenance` names the commit and the method;
+regenerate them the same way after an intended change.
+
 ## Derivation invariants
 
 `test/vectors/accounts/invariants.test.ts` guards the *shape* of the same
