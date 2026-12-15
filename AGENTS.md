@@ -63,6 +63,7 @@ Keep these in sync with the code — update the relevant doc in the same PR as a
 The SDK uses the following development and maintenance branches:
 
 - `main` — **v3** development; snapshots publish under `@dev`
+- `v4` — **development only** while we build orchestrator-v2 support. Use local tarballs. Do not publish packages or promote `v4` to `release`. It replaces `main` at cutover.
 - `release` — stable **v3** releases; publishes to `@latest`
 - `v2` — **v2** maintenance; its publishing and release normalization are owned by RHI-8326
 - `v1` — production releases for the legacy **v1** SDK
@@ -71,10 +72,11 @@ The SDK uses the following development and maintenance branches:
 Where to open PRs:
 
 - **v3 changes** (including Solana and Caucasus) → target `main`
+- **v4 changes** (orchestrator-v2) → target `v4`. v3 fixes reach it by merging `main` into `v4`
 - **v2 maintenance** → target `v2`
 - **v1 fixes** → target `v1`
 
-Only `main` publishes `@dev` snapshots. Pin the exact snapshot version or use an explicit local checkout when a specific SDK generation is required. The checked-in local candidate identity is `3.0.0-rc.0`; ordinary Changesets versioning consumes the pending release notes once and produces exactly `3.0.0` for stable publication.
+Pin an exact `@dev` snapshot for v3. For v4, build from a specific `v4` commit.
 
 After a changeset reaches `main`, a successful `@dev` publish opens one `main` → `release` promotion PR. Before starting a v3 release, freeze/lock the historical `solana` branch and reconcile every queued or in-flight publisher so it cannot race the `main` snapshot. Pushes to `release` and `v1` run their production release workflows.
 

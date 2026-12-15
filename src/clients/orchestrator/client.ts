@@ -24,7 +24,7 @@ import { assertSponsorshipApproval } from './sponsorship-approval'
 import type { OrchestratorQuoteContext } from './types'
 import type { WireChainsResponse } from './wire'
 
-const SDK_VERSION = '3.4.1'
+const SDK_VERSION = '4.0.0-dev.0'
 export { SDK_VERSION }
 const API_VERSION = '2026-09.caucasus'
 // Bounds how long a killed layer or pulled settlement address stays pinnable.

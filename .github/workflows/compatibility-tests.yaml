@@ -4,6 +4,7 @@ on:
   pull_request:
     branches:
       - main
+      - v4
       - release
 
 jobs:
@@ -11,7 +12,7 @@ jobs:
   # runs with the same context, which a required-status-check rule can't tell
   # apart.
   package-compat:
-    if: github.base_ref == 'main'
+    if: github.base_ref == 'main' || github.base_ref == 'v4'
     runs-on: ubuntu-latest
     strategy:
       matrix:

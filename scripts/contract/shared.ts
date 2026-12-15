@@ -19,6 +19,7 @@ export interface PackageExportTarget {
 export interface PackageManifest {
   name: string
   version: string
+  private?: boolean
   type: string
   types: string
   exports: Record<string, PackageExportTarget>

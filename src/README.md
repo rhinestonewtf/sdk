@@ -1,6 +1,6 @@
 # Rhinestone SDK
 
-> Smart wallets and multichain transactions for your application
+> **SDK v4 is for local development only.** We are building support for orchestrator-v2. Do not publish these builds or use them in production. Use SDK v3 for orchestrator v1.
 
 Rhinestone is self-custodial stablecoin infrastructure for fintechs. Give users an account they control, help them fund it, and move value across chains, tokens, and currencies through one integration. This SDK covers two of its products:
 
@@ -24,14 +24,19 @@ Deposits have their own integration: see the [docs](https://docs.rhinestone.dev/
 
 - **Sponsorship** - Subsidize gas, bridge, and swap fees for users by depositing USDC on Base. Applies across all supported chains. [Learn more](https://docs.rhinestone.dev/smart-wallet/gas-sponsorship/overview)
 
-## Installation
+## Local v4 installation
+
+From a checkout of the `v4` branch:
 
 ```bash
-npm install viem @rhinestone/sdk
+bun install --frozen-lockfile
+bun run pack:dev
 ```
 
+Install the tarball from `.artifacts/` in your development project:
+
 ```bash
-bun install viem @rhinestone/sdk
+npm install --no-save viem /path/to/sdk/.artifacts/rhinestone-sdk-4.0.0-dev.0.tgz
 ```
 
 ## Authentication

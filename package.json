@@ -2,6 +2,7 @@
   "private": true,
   "scripts": {
     "build": "bun run clean && bun run scripts/sync-version.ts && tsc && tsc-esm-fix --target=src/dist",
+    "pack:dev": "bun run build && mkdir -p .artifacts && npm pack ./src --pack-destination .artifacts --silent",
     "clean": "rimraf src/dist",
     "test": "bun run test:unit",
     "test:unit": "vitest --config vitest.config.unit.ts",

@@ -83,16 +83,15 @@ describe('package version synchronization', () => {
       join(directory, 'src/package.json'),
       JSON.stringify({ name: '@rhinestone/sdk', version: '3.0.0-rc.0' }),
     )
-    writeFileSync(
-      join(directory, '.changeset/config.json'),
-      readFileSync(join(root, '.changeset/config.json')),
-    )
+    const config = readFileSync(join(root, '.changeset/config.json'), 'utf8')
+    writeFileSync(join(directory, '.changeset/config.json'), config)
     writeFileSync(
       join(directory, '.changeset/v3.md'),
       "---\n'@rhinestone/sdk': major\n---\nRelease v3.\n",
     )
     // Changesets status needs a base ref even for a synthetic release plan.
-    execFileSync('git', ['init', '--initial-branch=main'], {
+    const { baseBranch } = JSON.parse(config) as { baseBranch: string }
+    execFileSync('git', ['init', `--initial-branch=${baseBranch}`], {
       cwd: directory,
       stdio: 'pipe',
     })

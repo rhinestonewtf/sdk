@@ -93,9 +93,6 @@ function normalizeExportTargets(
   )
 }
 
-// Publish metadata only, deliberately excluding `exports`: adding an entry
-// point is the one manifest change a declared surface change may make, so the
-// export map is compared separately and this stays strict either way.
 function publishMetadataContract(manifest: PackageManifest) {
   // One-off: the release baseline still declares the dropped optional
   // `express` peer until that minor ships. Remove this exemption after it does.
@@ -110,6 +107,7 @@ function publishMetadataContract(manifest: PackageManifest) {
     files: manifest.files,
     peerDependencies,
     peerDependenciesMeta,
+    private: manifest.private,
     publishConfig: manifest.publishConfig,
   }
 }
@@ -231,10 +229,11 @@ describe('packed package contract', () => {
       join(currentPackageDirectory, 'package.json'),
     )
 
-    // Publish metadata must never drift, declared surface change or not.
-    expect(publishMetadataContract(currentManifest)).toEqual(
-      publishMetadataContract(baseManifest),
-    )
+    expect(publishMetadataContract(currentManifest)).toEqual({
+      ...publishMetadataContract(baseManifest),
+      private: true,
+      publishConfig: undefined,
+    })
     const baseTargets = normalizeExportTargets(baseManifest.exports)
     const currentTargets = normalizeExportTargets(currentManifest.exports)
     if (!intentionalSurfaceChange) {

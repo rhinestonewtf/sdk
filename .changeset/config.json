@@ -2,8 +2,8 @@
   "commit": false,
   "updateInternalDependencies": "patch",
   "linked": [],
-  "access": "public",
-  "baseBranch": "main",
+  "access": "restricted",
+  "baseBranch": "v4",
   "ignore": [],
   "changelog": "@changesets/cli/changelog"
 }
