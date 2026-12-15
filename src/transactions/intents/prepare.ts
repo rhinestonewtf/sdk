@@ -23,6 +23,7 @@ import {
 import { defineValidator } from '../../modules/validators/definition'
 import { ecdsaSignerId } from '../../modules/validators/signer-id'
 import type { ResolvedSessionSignerSet } from '../../modules/validators/smart-sessions/types'
+import type { ResolvedValidatorDefinition } from '../../modules/validators/types'
 import type {
   IntentSigningInput,
   IntentSigningRequest,
@@ -560,33 +561,12 @@ export function buildIntentSigningInput(
         )
     }
   }
-  const sessionTopology = sessions
-    ? signingTopology(
-        defineValidator(
-          requireSession(sessions).session.owners,
-          'smart-session-validator',
-        ),
-      )
-    : undefined
-  const selectedOwner = ownerValidator ?? runtime.construction.owner
-  const topology = sessionTopology
-    ? sessionTopology
-    : selectedOwner
-      ? signingTopology(selectedOwner, selectedSignerIds)
-      : {
-          configuredTopology: {
-            rootValidatorId: 'eoa',
-            validators: [],
-            threshold: 1,
-          },
-          effectiveSelection: {
-            validatorIds: [],
-            signerIds: runtime.construction.eoa
-              ? [ecdsaSignerId(runtime.construction.eoa)]
-              : [],
-            threshold: 1,
-          },
-        }
+  const topology = intentSigningTopology(
+    runtime,
+    sessions,
+    ownerValidator,
+    selectedSignerIds,
+  )
   const signable = requests.filter(
     (request): request is Extract<IntentSigningRequest, { kind: 'eip712' }> =>
       request.kind === 'eip712',
@@ -616,6 +596,38 @@ export function buildIntentSigningInput(
       shape: request.shape,
       exposedForIndependentSigning: request.exposedForIndependentSigning,
     })),
+  }
+}
+
+export function intentSigningTopology(
+  runtime: AccountRuntime,
+  sessions?: PreparedIntent['resolvedSessions'],
+  ownerValidator?: ResolvedValidatorDefinition,
+  selectedSignerIds?: readonly string[],
+): Pick<IntentSigningInput, 'configuredTopology' | 'effectiveSelection'> {
+  if (sessions) {
+    return signingTopology(
+      defineValidator(
+        requireSession(sessions).session.owners,
+        'smart-session-validator',
+      ),
+    )
+  }
+  const selectedOwner = ownerValidator ?? runtime.construction.owner
+  if (selectedOwner) return signingTopology(selectedOwner, selectedSignerIds)
+  return {
+    configuredTopology: {
+      rootValidatorId: 'eoa',
+      validators: [],
+      threshold: 1,
+    },
+    effectiveSelection: {
+      validatorIds: [],
+      signerIds: runtime.construction.eoa
+        ? [ecdsaSignerId(runtime.construction.eoa)]
+        : [],
+      threshold: 1,
+    },
   }
 }
 

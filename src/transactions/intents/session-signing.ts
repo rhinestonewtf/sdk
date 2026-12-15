@@ -52,8 +52,13 @@ import type {
 import { signatureSpansMultipleChains } from './origin-chain'
 import type { PreparedIntent } from './types'
 
-export function createIntentSessionSignerInvoker<CompatibilityConfig>(
-  prepared: PreparedIntent<CompatibilityConfig>,
+type SessionAuthorizations = Pick<
+  PreparedIntent,
+  'signing' | 'resolvedSessions' | 'sessionEnvironment'
+>
+
+export function createIntentSessionSignerInvoker(
+  prepared: Pick<PreparedIntent, 'resolvedSessions'>,
   fallback: SignerInvocationPort,
 ): SignerInvocationPort {
   const signers: Record<string, ExternalSignerRegistry[string]> = {}
@@ -88,8 +93,8 @@ export function createIntentSessionSignerInvoker<CompatibilityConfig>(
   }
 }
 
-export function buildSessionIntentPlanInput<CompatibilityConfig>(
-  prepared: PreparedIntent<CompatibilityConfig>,
+export function buildSessionIntentPlanInput(
+  prepared: SessionAuthorizations,
   context: SigningContext,
 ): IntentSigningPlanCreationInput {
   const payloads: Record<Hex, SigningPayloadRegistry[Hex]> = {}
@@ -560,8 +565,8 @@ function claimPolicyData(
     : undefined
 }
 
-function requireSession<CompatibilityConfig>(
-  prepared: PreparedIntent<CompatibilityConfig>,
+function requireSession(
+  prepared: SessionAuthorizations,
   chainId: number,
 ): ResolvedSessionSignerSet {
   const session = prepared.resolvedSessions?.[chainId]
@@ -570,8 +575,8 @@ function requireSession<CompatibilityConfig>(
   return session
 }
 
-function requireSessionEnvironment<CompatibilityConfig>(
-  prepared: PreparedIntent<CompatibilityConfig>,
+function requireSessionEnvironment(
+  prepared: SessionAuthorizations,
 ): 'production' | 'development' {
   if (!prepared.sessionEnvironment) {
     throw new Error('Prepared Smart Session environment is missing')
