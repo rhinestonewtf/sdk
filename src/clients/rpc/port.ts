@@ -1,4 +1,4 @@
-import type { Address } from 'viem'
+import type { Address, Hash } from 'viem'
 import type { EvmChainReference } from '../../chains/types'
 import type { ContractRead, RpcCodeResult, RpcReadContext } from './types'
 
@@ -23,4 +23,18 @@ export interface RpcReadPort {
 
 export interface RpcPort {
   readonly forChain: (chain: EvmChainReference) => RpcReadPort
+}
+
+export interface IntentExecutionPort {
+  readonly getHead: () => Promise<{
+    readonly number: bigint
+    readonly timestamp: bigint
+  }>
+  readonly findExecution: (query: {
+    readonly executor: Address
+    readonly account: Address
+    readonly nonce: bigint
+    readonly fromBlock: bigint
+    readonly toBlock: bigint
+  }) => Promise<Hash | undefined>
 }
