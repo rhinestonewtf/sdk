@@ -7,6 +7,7 @@ import {
 import { base } from 'viem/chains'
 import { describe, expect, test, vi } from 'vitest'
 import { createFakeRpc } from '../../../test/fakes/rpc'
+import { createOrchestratorV2Client } from '../../clients/orchestrator-v2/client'
 import {
   IntentIdConflictError,
   IntentSubmissionFailedError,
@@ -177,10 +178,11 @@ describe('IntentExecutor event tracking', () => {
       transactionHash: keccak256(stringToHex('unrelated')),
       removed: false,
     }
+    const head = { number: '0x11', timestamp: '0x1234' }
     const fake = await createFakeRpc({
       chainId: base.id,
       responses: {
-        eth_getBlockByNumber: { number: '0x12', timestamp: '0x1234' },
+        eth_getBlockByNumber: head,
         eth_getLogs: [
           { ...log, address: account },
           { ...log, data: data(executor, intentId) },
@@ -195,8 +197,30 @@ describe('IntentExecutor event tracking', () => {
         kind: 'custom',
         urls: { [base.id]: fake.url },
       })
+      const call = { to: executor, data: '0x1234' } as const
+      const chainId = 'eip155:8453'
+      const client = createOrchestratorV2Client({
+        url: 'https://orchestrator.example',
+        auth: { getHeaders: async () => ({}) },
+        fetch: async (url, init) => {
+          expect(url).toBe('https://orchestrator.example/intents')
+          expect(JSON.parse(String(init?.body))).toEqual({
+            intentId: intentId.toString(),
+            leg: { type: 'evm', chainId, calls: [call] },
+          })
+          head.number = '0x12'
+          return Response.json(
+            { intentId: intentId.toString() },
+            { status: 201 },
+          )
+        },
+      })
+      const submitted = await submitExecution(
+        { rpc, client, chainId, clock: clock(), timeoutMs: 0 },
+        { intentId, account, call },
+      )
       await expect(
-        waitForIntentExecution(rpc, execution, clock(), 0),
+        waitForIntentExecution(rpc, submitted, clock(), 0),
       ).resolves.toEqual({
         status: 'executed',
         transactionHash,
