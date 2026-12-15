@@ -5,12 +5,9 @@ export type FetchPort = (
   init?: RequestInit,
 ) => Promise<Response>
 
-/** A non-2xx response, as handed to the protocol's error mapper. */
 export interface OrchestratorErrorResponse {
   readonly status: number
-  /** The parsed JSON body; `undefined` when the body is not JSON. */
   readonly body: unknown
-  /** The `x-trace-id` response header, when present. */
   readonly traceId?: string
   readonly retryAfter?: string
 }
@@ -55,7 +52,6 @@ export async function fetchOrchestratorJson(input: {
   return body
 }
 
-/** Maps a v1 error envelope; a body that is not one reads as `INTERNAL_ERROR`. */
 export function toOrchestratorError(response: OrchestratorErrorResponse) {
   const body = (
     response.body && typeof response.body === 'object' ? response.body : {}

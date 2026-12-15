@@ -13,7 +13,6 @@ import { parseOrchestratorV2Error } from './errors'
 import type { OrchestratorV2Port } from './port'
 import { fromWireIntentResponse, toWireIntentRequest } from './wire'
 
-/** orchestrator-v2 per SDK environment. Production is not public yet. */
 export const ORCHESTRATOR_V2_URLS = {
   development: 'https://dev.v2.orchestrator.rhinestone.dev',
   production: 'https://v2.orchestrator.rhinestone.dev',
@@ -39,7 +38,6 @@ export function createOrchestratorV2Client(
           url: resolveOrchestratorUrl(options.url, 'intents'),
           init: {
             method: 'POST',
-            // No `x-api-version`: orchestrator-v2 is not versioned by header.
             headers: {
               'Content-Type': 'application/json',
               'x-sdk-version': SDK_VERSION,
@@ -56,7 +54,6 @@ export function createOrchestratorV2Client(
   }
 }
 
-/** Same edge auth and custom headers as v1; `endpointUrl` addresses v1 only. */
 export function createConfiguredOrchestratorV2Client(
   config: ResolvedSdkConfig,
   fetch?: FetchPort,

@@ -27,8 +27,6 @@ const svmInstruction = {
   data: 'CwBR',
 } as const
 
-// Request bodies copied verbatim from orchestrator-v2@59c6892. When they change
-// there, copy them again; the failing case names the shape that moved.
 const vectors: readonly {
   readonly source: string
   readonly input: OrchestratorV2Intent
@@ -146,14 +144,13 @@ const vectors: readonly {
   },
 ]
 
-describe('orchestrator-v2 wire', () => {
+describe('orchestrator-v2 wire at 59c6892', () => {
   test.each(vectors)('sends the body of $source', ({ input, body }) => {
     expect(
       JSON.parse(JSON.stringify(toWireIntentRequest(input))),
     ).toStrictEqual(body)
   })
 
-  // The extras of model.rs tests::ignores_unknown_fields, plus dependsOn.
   test('sends nothing beyond the model, so never dependsOn', () => {
     const widened = {
       intentId: 42n,
@@ -183,7 +180,6 @@ describe('orchestrator-v2 wire', () => {
   })
 
   describe('intent id', () => {
-    // src/intents/id.rs tests::parses_canonical_decimal and rejects_anything_else.
     test.each([
       ['0', 0n],
       ['123', 123n],

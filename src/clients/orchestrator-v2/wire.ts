@@ -1,6 +1,3 @@
-// The orchestrator-v2 wire for `POST /intents`: request and response bodies,
-// the error envelope and its codes. Mirrors `src/intents/model.rs`,
-// `src/intents/id.rs` and `src/api/error.rs` in orchestrator-v2.
 import type {
   OrchestratorV2Intent,
   OrchestratorV2IntentSubmission,
@@ -9,7 +6,6 @@ import type {
 } from './types'
 
 export interface WireIntentRequest {
-  /** Decimal uint256, no leading zeros. */
   intentId: string
   quoteId?: string
   leg: WireLeg
@@ -37,7 +33,6 @@ export interface WireSolanaInstruction {
   lookupTables?: string[]
 }
 
-/** The `201` body. */
 export interface WireIntentResponse {
   intentId: string
 }
@@ -48,7 +43,6 @@ export interface WireErrorEnvelope {
   details: unknown
 }
 
-/** Every code `POST /intents` answers with. */
 export type WireErrorCode =
   | 'invalid_request'
   | 'unsupported_media_type'
@@ -74,15 +68,12 @@ export function formatIntentId(intentId: bigint): string {
   return intentId.toString()
 }
 
-/** What `u256_decimal::parse` accepts, or `undefined`. */
 export function parseIntentId(raw: unknown): bigint | undefined {
   if (typeof raw !== 'string' || !CANONICAL_DECIMAL.test(raw)) return undefined
   const intentId = BigInt(raw)
   return intentId <= MAX_INTENT_ID ? intentId : undefined
 }
 
-// Copied field by field, so nothing beyond the model (`dependsOn`, which the
-// service refuses) rides along on a widened input.
 export function toWireIntentRequest(
   intent: OrchestratorV2Intent,
 ): WireIntentRequest {
@@ -137,7 +128,6 @@ function toWireInstruction(
   }
 }
 
-/** `body` carries the folded `x-trace-id`; a missing or malformed id reads as the one sent. */
 export function fromWireIntentResponse(
   body: unknown,
   submitted: bigint,

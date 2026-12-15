@@ -142,9 +142,6 @@ describe('orchestrator-v2 client', () => {
   })
 
   describe('errors', () => {
-    // Codes, statuses and messages from orchestrator-v2@59c6892
-    // src/api/error.rs and src/intents/model.rs `IntentViolation`;
-    // `invalid_request` carries axum's rejection text.
     test.each([
       {
         status: 400,
