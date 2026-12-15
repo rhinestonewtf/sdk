@@ -335,6 +335,7 @@ class UnsupportedSponsorshipApprovalError extends ExecutionError {
   }
 }
 
+/** A sponsored execution call tried to send native value. */
 class CallValueNotSupportedError extends ExecutionError {
   constructor(params: { chainId: number; callIndex: number; value: bigint }) {
     super({
@@ -345,6 +346,7 @@ class CallValueNotSupportedError extends ExecutionError {
   }
 }
 
+/** A signed deadline is invalid or unsupported on the selected chain. */
 class InvalidOperationExpiryError extends ExecutionError {
   constructor(params: {
     chainId: number
@@ -361,6 +363,20 @@ class InvalidOperationExpiryError extends ExecutionError {
       errorType: 'InvalidOperationExpiry',
     })
   }
+}
+
+/** Check for a nonzero native call value in an execution. */
+export function isCallValueNotSupportedError(
+  error: unknown,
+): error is CallValueNotSupportedError {
+  return error instanceof CallValueNotSupportedError
+}
+
+/** Check for an invalid or unsupported execution deadline. */
+export function isInvalidOperationExpiryError(
+  error: unknown,
+): error is InvalidOperationExpiryError {
+  return error instanceof InvalidOperationExpiryError
 }
 
 function isExecutionError(error: Error): error is ExecutionError {

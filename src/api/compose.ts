@@ -80,6 +80,10 @@ import type {
   SigningCheckpointPort,
 } from '../signing/types'
 import { projectIntentAccount } from '../transactions/intents/account'
+import {
+  prepareIntentExecutorOperation,
+  signIntentExecutorOperation,
+} from '../transactions/intents/executor-operation'
 import { accountChainIdFromOrigins } from '../transactions/intents/origin-chain'
 import {
   buildIntentSigningInput,
@@ -365,6 +369,16 @@ function createAccountComposition<CompatibilityConfig>(
       signEip7702InitData(context.account, dependencies),
     signAuthorizations: (context, input) =>
       signEip7702Authorizations(context.account, input, dependencies),
+    prepareExecution: (context, input) =>
+      prepareIntentExecutorOperation(
+        intentContext(context, dependencies),
+        input,
+      ),
+    signExecution: (context, prepared) =>
+      signIntentExecutorOperation(
+        intentContext(context, dependencies),
+        prepared,
+      ),
     prepareIntent: (context, input) =>
       prepareIntent(intentContext(context, dependencies), input),
     ...solanaWorkflows(dependencies),
@@ -1284,6 +1298,7 @@ async function materializeAccountRuntime(
   return {
     adapter,
     construction,
+    code,
     identity: adapter.getIdentity(construction),
   }
 }

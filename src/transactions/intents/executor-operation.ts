@@ -5,6 +5,7 @@ import {
   type Hex,
   hashTypedData,
   hexToBigInt,
+  isAddressEqual,
   keccak256,
   stringToHex,
   type TypedDataDefinition,
@@ -22,20 +23,27 @@ import {
   getIntentExecutorModule,
   getSingleChainOpsTypedData,
   type IntentExecutorOperation,
-  type IntentExecutorSignatureMode,
   supportsSignedExpiry,
 } from '../../modules/intent-executor'
-import type { ResolvedSessionSignerSet } from '../../modules/validators/smart-sessions/types'
+import { defineValidator } from '../../modules/validators/definition'
+import { resolveValidator } from '../../modules/validators/resolve'
+import {
+  getPermissionIdFromData,
+  getSessionData,
+} from '../../modules/validators/smart-sessions/digest'
+import type {
+  ResolvedSessionSignerSet,
+  Session,
+} from '../../modules/validators/smart-sessions/types'
 import type { IntentSigningInput } from '../../signing/intent-plans/types'
 import type {
   SignerInvocationPort,
   SigningCheckpointPort,
-  SigningTranscript,
 } from '../../signing/types'
 import { intentSigningTopology } from './prepare'
-import { prepareIntentSessions } from './sessions'
+import { readSessionEnabled } from './sessions'
 import { signIntentAuthorizations } from './sign-transaction'
-import type { IntentInput } from './types'
+import type { IntentSessionSelection } from './types'
 
 type Environment = 'production' | 'development'
 
@@ -60,7 +68,7 @@ export interface IntentExecutorOperationInput {
   readonly chain: EvmChainReference
   readonly calls: readonly Call[]
   readonly expires?: number
-  readonly signers?: IntentInput['signers']
+  readonly grant?: IntentSessionSelection['byChain'][number]
 }
 
 export interface PreparedIntentExecutorOperation {
@@ -68,7 +76,7 @@ export interface PreparedIntentExecutorOperation {
   readonly chain: EvmChainReference
   readonly operation: IntentExecutorOperation
   readonly typedData: TypedDataDefinition
-  readonly signers?: IntentInput['signers']
+  readonly digest: Hex
   readonly signing: IntentSigningInput
   readonly resolvedSessions?: Readonly<Record<number, ResolvedSessionSignerSet>>
   readonly sessionEnvironment?: Environment
@@ -79,92 +87,95 @@ export interface IntentExecutorLegCall {
   readonly data: Hex
 }
 
-export interface SignedIntentExecutorOperation {
-  readonly account: Address
-  readonly intentId: bigint
-  readonly expires?: bigint
-  readonly call: IntentExecutorLegCall
-  readonly signature: Hex
-  readonly prepared: PreparedIntentExecutorOperation
-  readonly transcript: SigningTranscript
-}
-
 export async function prepareIntentExecutorOperation(
   context: IntentExecutorOperationContext,
   input: IntentExecutorOperationInput,
 ): Promise<PreparedIntentExecutorOperation> {
   const calls = operationCalls(input)
   const runtime = await context.account.forChain(input.chain)
-  if (
-    runtime.identity.definition.kind === 'eoa' ||
-    (runtime.construction.eoa && !runtime.construction.deployed)
-  ) {
-    throw new UnsupportedAccountCapabilityError(
-      'IntentExecutor needs a smart account or an EOA with an existing EIP-7702 delegation on this chain.',
-      { capability: 'intentExecutorOperation', chainId: input.chain.id },
-    )
-  }
+  assertExecutionAccount(runtime)
   const environment = runtime.construction.sessions.environment
   const expires = operationExpiry(input, environment, context.clock.now())
-  const sessions = await resolveOperationSessions(context, input, runtime)
+  const grant = await resolveOperationGrant(context, input, runtime)
+  const sessions = grant ? { [input.chain.id]: grant } : undefined
   const intentId = createIntentId(environment, context.randomBytes)
   const operation: IntentExecutorOperation = {
     chainId: input.chain.id,
     intentExecutor: getAddress(getIntentExecutorModule(environment).address),
     account: runtime.identity.address,
     nonce: intentId,
-    signatureMode: sessions?.signatureMode ?? 1,
+    signatureMode: grant?.verifyExecutions ? 5 : 1,
     calls,
     ...(expires === undefined ? {} : { expires }),
   }
   const typedData = getSingleChainOpsTypedData(operation)
+  const digest = hashTypedData(typedData)
   return {
     intentId,
     chain: input.chain,
     operation,
     typedData,
-    ...(input.signers ? { signers: input.signers } : {}),
+    digest,
     signing: operationSigningInput({
       runtime,
-      input,
+      chain: input.chain,
       intentId,
       typedData,
-      sessions: sessions?.byChain,
+      digest,
+      sessions,
     }),
     ...(sessions
-      ? { resolvedSessions: sessions.byChain, sessionEnvironment: environment }
+      ? { resolvedSessions: sessions, sessionEnvironment: environment }
       : {}),
   }
 }
 
 export async function signIntentExecutorOperation(
-  context: Pick<
-    IntentExecutorOperationContext,
-    'account' | 'signerInvoker' | 'checkpoints'
-  >,
+  context: IntentExecutorOperationContext,
   prepared: PreparedIntentExecutorOperation,
-): Promise<SignedIntentExecutorOperation> {
-  const { outputs, transcript } = await signIntentAuthorizations(context, {
-    chain: prepared.chain,
-    signing: prepared.signing,
-    resolvedSessions: prepared.resolvedSessions,
-    sessionEnvironment: prepared.sessionEnvironment,
-    signers: prepared.signers,
-  })
+): Promise<IntentExecutorLegCall> {
+  const runtime = await context.account.forChain(prepared.chain)
+  assertExecutionAccount(runtime)
+  if (!isAddressEqual(runtime.identity.address, prepared.operation.account)) {
+    throw new UnsupportedAccountCapabilityError(
+      'The signing account changed. Prepare the execution again.',
+    )
+  }
+  const grant = prepared.resolvedSessions?.[prepared.chain.id]
+  if (grant) {
+    assertSessionAuthority(grant.session)
+    if (
+      !grant.enableData &&
+      !(await readSessionEnabled(
+        context.checkpoints,
+        runtime,
+        prepared.chain,
+        grant.session.permissionId,
+      ))
+    ) {
+      throw new UnsupportedAccountCapabilityError(
+        'The session is no longer enabled. Prepare the execution with a valid grant.',
+      )
+    }
+  }
+  const now = Math.floor(context.clock.now() / 1000)
+  if (
+    prepared.operation.expires !== undefined &&
+    prepared.operation.expires <= now
+  ) {
+    throw new InvalidOperationExpiryError({
+      chainId: prepared.chain.id,
+      expires: Number(prepared.operation.expires),
+      now,
+      reason: 'invalid',
+    })
+  }
+  const { outputs } = await signIntentAuthorizations(context, prepared)
   const signature = outputs[ARTIFACT_ID]
   if (typeof signature !== 'string') {
     throw new Error('IntentExecutor operation signature is missing')
   }
-  const { account, expires } = prepared.operation
-  return {
-    account,
-    intentId: prepared.intentId,
-    ...(expires === undefined ? {} : { expires }),
-    call: intentExecutorLegCall(prepared, signature),
-    signature,
-    prepared,
-    transcript,
-  }
+  return intentExecutorLegCall(prepared, signature)
 }
 
 export function intentExecutorLegCall(
@@ -190,9 +201,59 @@ export function createIntentId(
   return BigInt(`${INTENT_ID_DIGIT[environment]}${digits.slice(1)}`)
 }
 
+function assertExecutionAccount(runtime: AccountRuntime) {
+  const { construction, adapter, identity } = runtime
+  if (identity.definition.kind !== 'nexus') {
+    throw new UnsupportedAccountCapabilityError(
+      'Use a Nexus account for IntentExecutor signing.',
+    )
+  }
+  if (construction.eoa) {
+    const plan = adapter.getEip7702AdoptionPlan?.(construction)
+    if (
+      !plan ||
+      runtime.code?.toLowerCase() !==
+        `0xef0100${plan.contract.slice(2).toLowerCase()}`
+    ) {
+      throw new UnsupportedAccountCapabilityError(
+        'This account needs an existing EIP-7702 delegation to the configured Nexus implementation on this chain.',
+      )
+    }
+  } else if (!construction.deployed) {
+    throw new UnsupportedAccountCapabilityError(
+      'Deploy the Nexus account on this chain before preparing an execution.',
+    )
+  }
+}
+
+function assertSessionAuthority(session: Session) {
+  if (
+    session.hasExplicitPermissions ||
+    session.oneTimeUse ||
+    session.swap ||
+    session.settlementLayers?.length
+  ) {
+    throw new UnsupportedAccountCapabilityError(
+      'Use a reusable sudo Smart Session for IntentExecutor signing.',
+    )
+  }
+  const validator = resolveValidator(
+    defineValidator(session.owners, 'session-validator'),
+  )
+  if (
+    !isAddressEqual(session.sessionValidator, validator.address) ||
+    session.sessionValidatorInitData !== validator.initData ||
+    getPermissionIdFromData(getSessionData(session)) !== session.permissionId
+  ) {
+    throw new UnsupportedAccountCapabilityError(
+      'The session grant does not match its owners. Prepare the execution with the original grant.',
+    )
+  }
+}
+
 function operationCalls(input: IntentExecutorOperationInput): readonly Call[] {
   if (input.calls.length === 0) {
-    throw new Error(
+    throw new UnsupportedAccountCapabilityError(
       `An IntentExecutor operation on chain ${input.chain.id} needs at least one call`,
     )
   }
@@ -234,49 +295,49 @@ function operationExpiry(
   return BigInt(input.expires)
 }
 
-async function resolveOperationSessions(
+async function resolveOperationGrant(
   context: Pick<IntentExecutorOperationContext, 'checkpoints'>,
   input: IntentExecutorOperationInput,
   runtime: AccountRuntime,
-): Promise<
-  | {
-      readonly signatureMode: IntentExecutorSignatureMode
-      readonly byChain: Readonly<Record<number, ResolvedSessionSignerSet>>
-    }
-  | undefined
-> {
-  if (input.signers?.kind !== 'smart-session') return undefined
-  if (input.signers.byChain[input.chain.id]?.session.oneTimeUse) {
-    throw new Error(
-      `The session for chain ${input.chain.id} is one-time-use, which an IntentExecutor operation cannot burn. Use a reusable grant.`,
+): Promise<ResolvedSessionSignerSet | undefined> {
+  if (!input.grant) return undefined
+  const { session, enableData } = input.grant
+  if (session.chain.id !== input.chain.id) {
+    throw new UnsupportedAccountCapabilityError(
+      `Supply a Smart Session grant for chain ${input.chain.id}.`,
     )
   }
-  const sessions = await prepareIntentSessions({
-    intent: { destination: input.chain, calls: [], signers: input.signers },
+  assertSessionAuthority(session)
+  const enabled = await readSessionEnabled(
+    context.checkpoints,
     runtime,
-    requiredChains: [input.chain],
-    authorizationOnly: true,
-    context,
-  })
-  if (!sessions) return undefined
+    input.chain,
+    session.permissionId,
+  )
+  if (!enabled && !enableData) {
+    throw new UnsupportedAccountCapabilityError(
+      `The Smart Session is not enabled on chain ${input.chain.id}. Supply its enable data or enable the grant first.`,
+    )
+  }
   return {
-    signatureMode: sessions.signatureMode === 5 ? 5 : 1,
-    byChain: sessions.byChain,
+    kind: 'smart-session',
+    session,
+    verifyExecutions: !enabled,
+    ...(!enabled && enableData ? { enableData } : {}),
   }
 }
 
 function operationSigningInput(input: {
   readonly runtime: AccountRuntime
-  readonly input: IntentExecutorOperationInput
+  readonly chain: EvmChainReference
   readonly intentId: bigint
   readonly typedData: TypedDataDefinition
+  readonly digest: Hex
   readonly sessions?: Readonly<Record<number, ResolvedSessionSignerSet>>
 }): IntentSigningInput {
-  const owner =
-    input.input.signers?.kind === 'owner' ? input.input.signers : undefined
   const payload = {
-    id: hashTypedData(input.typedData),
-    chain: input.input.chain,
+    id: input.digest,
+    chain: input.chain,
     typedData: input.typedData,
     usage: 'intent-destination' as const,
   }
@@ -284,18 +345,11 @@ function operationSigningInput(input: {
   return {
     id: keccak256(stringToHex(input.intentId.toString())),
     preparedSignatureMode: input.sessions
-      ? Object.values(input.sessions).some(
-          ({ verifyExecutions }) => verifyExecutions,
-        )
+      ? input.sessions[input.chain.id]?.verifyExecutions
         ? 'session-with-execution-verification'
         : 'session'
       : 'default',
-    ...intentSigningTopology(
-      input.runtime,
-      input.sessions,
-      owner?.validator,
-      owner?.signerIds,
-    ),
+    ...intentSigningTopology(input.runtime, input.sessions),
     requests: [
       {
         kind: 'eip712',
@@ -304,7 +358,7 @@ function operationSigningInput(input: {
         artifactId: ARTIFACT_ID,
         signatureFormat: 'account',
         payload,
-        validationChain: input.input.chain,
+        validationChain: input.chain,
         shape: 'hex',
         exposedForIndependentSigning: independent,
       },

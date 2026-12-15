@@ -40,6 +40,29 @@ export interface PreparedIntentSessions {
   readonly routingChainIds: readonly number[]
 }
 
+export async function readSessionEnabled(
+  checkpoints: IntentWorkflowContext['checkpoints'],
+  runtime: AccountRuntime,
+  chain: EvmChainReference,
+  permissionId: Hex,
+): Promise<boolean> {
+  const id = `intent-session:${chain.id}:${permissionId}`
+  const facts = await checkpoints.read({
+    kind: 'session-enabled',
+    id,
+    chain,
+    account: runtime.identity.address,
+    permissionId,
+  })
+  const state = facts.find(
+    (fact) => fact.kind === 'session-enabled' && fact.id === id,
+  )
+  if (state?.kind !== 'session-enabled') {
+    throw new Error(`Session state for chain ${chain.id} is missing`)
+  }
+  return state.enabled
+}
+
 export async function prepareIntentSessions<CompatibilityConfig>(input: {
   readonly intent: IntentInput<CompatibilityConfig>
   readonly runtime: AccountRuntime
@@ -114,22 +137,14 @@ export async function prepareIntentSessions<CompatibilityConfig>(input: {
       }
       const previous = input.previous?.byChain[chain.id]
       if (previous) return [chain.id, previous] as const
-      const checkpointId = `intent-session:${chain.id}:${selected.session.permissionId}`
-      const facts = await input.context.checkpoints.read({
-        kind: 'session-enabled',
-        id: checkpointId,
+      const enabled = await readSessionEnabled(
+        input.context.checkpoints,
+        input.runtime,
         chain,
-        account: input.runtime.identity.address,
-        permissionId: selected.session.permissionId,
-      })
-      const enabled = facts.find(
-        (fact) => fact.kind === 'session-enabled' && fact.id === checkpointId,
+        selected.session.permissionId,
       )
-      if (enabled?.kind !== 'session-enabled') {
-        throw new Error(`Session state for chain ${chain.id} is missing`)
-      }
       if (
-        !enabled.enabled &&
+        !enabled &&
         !selected.enableData &&
         !isLenient(chain.id) &&
         !executionChains.some((candidate) => candidate.id === chain.id)
@@ -138,7 +153,7 @@ export async function prepareIntentSessions<CompatibilityConfig>(input: {
           `Session for authorization chain ${chain.id} is not enabled. Supply its enable data or enable the grant before preparing a fresh transaction.`,
         )
       const verifyExecutions =
-        !enabled.enabled ||
+        !enabled ||
         selected.session.hasExplicitPermissions ||
         Boolean(selected.session.oneTimeUse)
       return [
@@ -146,7 +161,7 @@ export async function prepareIntentSessions<CompatibilityConfig>(input: {
         {
           kind: 'smart-session' as const,
           session: selected.session,
-          ...(enabled.enabled || !selected.enableData
+          ...(enabled || !selected.enableData
             ? {}
             : { enableData: selected.enableData }),
           verifyExecutions,

@@ -46,6 +46,7 @@ export interface AccountAdapter {
 }
 
 export interface AccountRuntime {
+  readonly code?: Hex
   readonly adapter: AccountAdapter
   readonly construction: AccountConstruction
   readonly identity: AccountIdentity

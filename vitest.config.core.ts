@@ -18,6 +18,7 @@ const testGlobs = coreDirectories.map(
   (directory) => `src/${directory}/**/*.test.ts`,
 )
 const boundaryTestGlobs = [
+  'src/api/execution.test.ts',
   'src/api/project-mappers.test.ts',
   'src/actions/**/*.test.ts',
   'src/smart-sessions/**/*.test.ts',

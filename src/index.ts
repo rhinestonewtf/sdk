@@ -19,9 +19,12 @@ export {
 export type {
   EvmDeployOptions,
   EvmSetupOptions,
+  ExecutionInput,
   ManagedTransactionAccount,
+  PreparedExecution,
   RhinestoneAccount,
   RhinestoneAccountBase,
+  SignedExecution,
   SignedIntentData,
 } from './api/account'
 export type {

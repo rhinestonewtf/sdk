@@ -1,5 +1,5 @@
 ---
-'@rhinestone/sdk': patch
+'@rhinestone/sdk': minor
 ---
 
-Prepare sponsored same-chain calls for local IntentExecutor signing with ECDSA, passkeys, delegated EIP-7702 accounts and sudo Smart Sessions.
+Add `account.prepareExecution` and `account.signExecution` to sign sponsored same-chain calls locally and obtain relay-ready IntentExecutor calldata without a quote.

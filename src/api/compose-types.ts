@@ -36,6 +36,11 @@ import type {
   SigningTranscript,
 } from '../signing/types'
 import type {
+  IntentExecutorLegCall,
+  IntentExecutorOperationInput,
+  PreparedIntentExecutorOperation,
+} from '../transactions/intents/executor-operation'
+import type {
   PreparedSolanaIntent,
   SignedSolanaIntent,
   SolanaEvmExecution,
@@ -195,6 +200,14 @@ export interface AccountWorkflows<CompatibilityConfig = unknown>
     readonly authorizations: readonly SignedAuthorization[]
     readonly transcript?: SigningTranscript
   }>
+  readonly prepareExecution: (
+    context: AccountInvocationContext<CompatibilityConfig>,
+    input: IntentExecutorOperationInput,
+  ) => Promise<PreparedIntentExecutorOperation>
+  readonly signExecution: (
+    context: AccountInvocationContext<CompatibilityConfig>,
+    prepared: PreparedIntentExecutorOperation,
+  ) => Promise<IntentExecutorLegCall>
   readonly prepareIntent: (
     context: AccountInvocationContext<CompatibilityConfig>,
     input: IntentInput<CompatibilityConfig>,

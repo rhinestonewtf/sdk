@@ -57,7 +57,10 @@ function runtime(environment: Environment, chainId: number) {
       eoa,
     },
   )
-  return createStaticAccountRuntime(account, toEvmChainReference(chainId), true)
+  return {
+    ...createStaticAccountRuntime(account, toEvmChainReference(chainId), true),
+    code: '0xef0100000000000d41c0bf0063dba53343389cdb2c9c78' as const,
+  }
 }
 
 describe(`IntentExecutor operations match orchestrator v1 @ ${vectors.provenance.commit.slice(0, 9)}`, () => {
@@ -103,19 +106,14 @@ describe(`IntentExecutor operations match orchestrator v1 @ ${vectors.provenance
       const chain = toEvmChainReference(vector.chainId)
       const account = runtime(environment, vector.chainId)
       const unenabledSession = {
-        kind: 'smart-session' as const,
-        byChain: {
-          [vector.chainId]: {
-            session: toSession({
-              chain: getChainById(vector.chainId),
-              owners: { type: 'ecdsa', accounts: [eoa] },
-            }),
-            enableData: {
-              userSignature: `0x${'22'.repeat(65)}` as Hex,
-              hashesAndChainIds: [],
-              sessionToEnableIndex: 0,
-            },
-          },
+        session: toSession({
+          chain: getChainById(vector.chainId),
+          owners: { type: 'ecdsa', accounts: [eoa] },
+        }),
+        enableData: {
+          userSignature: `0x${'22'.repeat(65)}` as Hex,
+          hashesAndChainIds: [],
+          sessionToEnableIndex: 0,
         },
       }
       const prepared = await prepareIntentExecutorOperation(
@@ -134,7 +132,7 @@ describe(`IntentExecutor operations match orchestrator v1 @ ${vectors.provenance
           chain,
           calls: calls(vector),
           ...(vector.expires === undefined ? {} : { expires: vector.expires }),
-          ...(vector.signatureMode === 5 ? { signers: unenabledSession } : {}),
+          ...(vector.signatureMode === 5 ? { grant: unenabledSession } : {}),
         },
       )
       expect(prepared.intentId).toBe(BigInt(intentId))
