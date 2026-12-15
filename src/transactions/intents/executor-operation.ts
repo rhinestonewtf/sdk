@@ -93,11 +93,14 @@ export async function prepareIntentExecutorOperation(
   context: IntentExecutorOperationContext,
   input: IntentExecutorOperationInput,
 ): Promise<PreparedIntentExecutorOperation> {
-  assertOperationCalls(input)
+  const calls = operationCalls(input)
   const runtime = await context.account.forChain(input.chain)
-  if (runtime.identity.definition.kind === 'eoa') {
+  if (
+    runtime.identity.definition.kind === 'eoa' ||
+    (runtime.construction.eoa && !runtime.construction.deployed)
+  ) {
     throw new UnsupportedAccountCapabilityError(
-      'An EOA account has no code for the IntentExecutor to run calls through. Use a smart account or an EIP-7702 account.',
+      'IntentExecutor needs a smart account or an EOA with an existing EIP-7702 delegation on this chain.',
       { capability: 'intentExecutorOperation', chainId: input.chain.id },
     )
   }
@@ -111,7 +114,7 @@ export async function prepareIntentExecutorOperation(
     account: runtime.identity.address,
     nonce: intentId,
     signatureMode: sessions?.signatureMode ?? 1,
-    calls: input.calls,
+    calls,
     ...(expires === undefined ? {} : { expires }),
   }
   const typedData = getSingleChainOpsTypedData(operation)
@@ -187,13 +190,14 @@ export function createIntentId(
   return BigInt(`${INTENT_ID_DIGIT[environment]}${digits.slice(1)}`)
 }
 
-function assertOperationCalls(input: IntentExecutorOperationInput): void {
+function operationCalls(input: IntentExecutorOperationInput): readonly Call[] {
   if (input.calls.length === 0) {
     throw new Error(
       `An IntentExecutor operation on chain ${input.chain.id} needs at least one call`,
     )
   }
-  input.calls.forEach(({ value }, callIndex) => {
+  return input.calls.map((call, callIndex) => {
+    const { value } = call
     if (value !== 0n) {
       throw new CallValueNotSupportedError({
         chainId: input.chain.id,
@@ -201,6 +205,7 @@ function assertOperationCalls(input: IntentExecutorOperationInput): void {
         value,
       })
     }
+    return { ...call }
   })
 }
 

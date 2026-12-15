@@ -1,3 +1,4 @@
+import fc from 'fast-check'
 import {
   type Address,
   type Hex,
@@ -221,17 +222,39 @@ describe('prepareIntentExecutorOperation', () => {
     expect(prepared.typedData.primaryType).toBe('SingleChainOps')
   })
 
-  test('refuses a call with native value before reading the account', async () => {
+  test('refuses native value anywhere in a batch before reading the account', async () => {
     const workflow = context(nexus())
-    const refused = prepareIntentExecutorOperation(workflow, {
-      chain: baseWithSignedExpiry,
-      calls: [call, { ...call, value: 1n }],
-    })
-    await expect(refused).rejects.toBeInstanceOf(CallValueNotSupportedError)
-    await expect(refused).rejects.toMatchObject({
-      context: { chainId: 8453, callIndex: 1, value: 1n },
-    })
+    await fc.assert(
+      fc.asyncProperty(
+        fc.array(fc.constant(call), { maxLength: 8 }),
+        fc.bigInt({ min: 1n, max: 2n ** 256n - 1n }),
+        fc.array(fc.constant(call), { maxLength: 8 }),
+        async (before, value, after) => {
+          const refused = prepareIntentExecutorOperation(workflow, {
+            chain: baseWithSignedExpiry,
+            calls: [...before, { ...call, value }, ...after],
+          })
+          await expect(refused).rejects.toBeInstanceOf(
+            CallValueNotSupportedError,
+          )
+          await expect(refused).rejects.toMatchObject({
+            context: { chainId: 8453, callIndex: before.length, value },
+          })
+        },
+      ),
+    )
     expect(workflow.account.forChain).not.toHaveBeenCalled()
+  })
+
+  test('a caller editing the batch cannot change calldata after preparation starts', async () => {
+    const calls = [{ ...call, value: 0n }]
+    const preparing = prepareIntentExecutorOperation(context(nexus()), {
+      chain: baseWithSignedExpiry,
+      calls,
+    })
+    calls[0]!.value = 1n
+    calls.push(call)
+    expect((await preparing).operation.calls).toEqual([call])
   })
 
   test('refuses an operation without calls', async () => {
@@ -276,6 +299,23 @@ describe('prepareIntentExecutorOperation', () => {
         { chain: baseWithSignedExpiry, calls: [call] },
       ),
     ).rejects.toBeInstanceOf(UnsupportedAccountCapabilityError)
+  })
+
+  test('refuses a configured EIP-7702 account with no delegation on this chain', async () => {
+    const account = runtime({
+      account: { type: 'nexus' },
+      owners: { type: 'ecdsa', accounts: [owner] },
+      eoa: delegated,
+    })
+    await expect(
+      prepareIntentExecutorOperation(
+        context({
+          ...account,
+          construction: { ...account.construction, deployed: false },
+        }),
+        { chain: baseWithSignedExpiry, calls: [call] },
+      ),
+    ).rejects.toThrow('existing EIP-7702 delegation')
   })
 
   test('refuses a one-time-use session', async () => {
