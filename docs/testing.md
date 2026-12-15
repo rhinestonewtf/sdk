@@ -23,6 +23,12 @@ the integration harness without executing live scenarios. Public type fixtures
 run separately through `tsconfig.type-tests.json`. Run one unit file with
 `bun run test -- path/to/file.test.ts`.
 
+`src/clients/orchestrator-v2/wire.test.ts` serializes the request bodies and
+intent-id vectors copied from orchestrator-v2's own tests, with the commit they
+came from. When those change, copy them again: each moved shape fails its own
+case. `client.test.ts` maps every orchestrator-v2 error code through a fake
+`fetch`.
+
 Cross-VM coverage pairs public type fixtures with runtime tests. Type fixtures
 prove composite EVM-plus-Solana capability visibility, explicit VM address
 selection, the single-SPL-transfer shape, forbidden EVM/cross-chain fields,

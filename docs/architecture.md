@@ -553,6 +553,7 @@ authorizes a single `execute` per UserOperation, so the calls from
 | System                  | Purpose                                   | Interface                    |
 | ----------------------- | ----------------------------------------- | ---------------------------- |
 | Rhinestone Orchestrator | Intent quoting, routing, status           | HTTP (`clients/orchestrator/`) |
+| Orchestrator v2         | Intent submission (`POST /intents`)       | HTTP (`clients/orchestrator-v2/`) |
 | Relayer market          | Cross-chain settlement (Across/Relay/Eco) | via orchestrator             |
 | Bundler / paymaster / RPC | ERC-4337 preparation and submission     | `clients/bundler/`, `clients/paymaster/`, `clients/rpc/` (viem peer) |
 | JWT backend             | Mints short-lived auth tokens (JWT mode)  | `jwt-server/`                |
@@ -562,3 +563,19 @@ authorizes a single `execute` per UserOperation, so the calls from
 only when the transaction carries a `hyperCore` option that needs resolving. It
 happens before the quote because the quote's signing requests register an agent
 derived from the action's bytes, so the action cannot be completed afterwards.
+
+The orchestrator-v2 client is internal and not yet composed into any public
+path. It submits one EVM or SVM leg under a caller-chosen uint256 `intentId`,
+sent as a canonical decimal string; `clients/orchestrator-v2/wire.ts` holds
+every wire shape. Its base URL follows the SDK environment
+(`https://dev.v2.orchestrator.rhinestone.dev` with `useDevContracts`,
+`https://v2.orchestrator.rhinestone.dev` otherwise); `endpointUrl` addresses v1
+only. It reuses the v1 edge auth, custom headers and transport, and sends no
+`x-api-version`. Error codes map onto the `OrchestratorError` family: request
+refusals (400, 415, 422) are an `IntentRejectedError` (a `ValidationError`
+with the code as `reason`), `intent_id_conflict` an `IntentIdConflictError`
+(a `ConflictError`), and `submission_failed` an `IntentSubmissionFailedError`,
+which `isRetryable` reports as not retryable since the id is used up.
+`internal_error` is an `InternalServerError`. An unknown code falls back on
+the status: 401, 403 and 429 are the usual auth and rate-limit errors, and
+anything else is a generic `OrchestratorError`.

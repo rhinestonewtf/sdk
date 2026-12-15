@@ -3,7 +3,7 @@ import { UnsupportedSponsorshipApprovalError } from '../../errors/execution'
 import { version } from '../../package.json'
 import { createOrchestratorAuth } from './auth'
 import { createOrchestratorClient } from './client'
-import type { RateLimitedError } from './errors'
+import { InternalServerError, type RateLimitedError } from './errors'
 import type { FetchPort } from './fetch'
 import type { SerializedIntentInput } from './public'
 import { projectSponsorshipApproval } from './sponsorship-approval'
@@ -512,6 +512,27 @@ describe('orchestrator client', () => {
       } satisfies Partial<RateLimitedError>,
     )
   })
+
+  test.each(['<html>bad gateway</html>', 'null'])(
+    'reads a %s error body as an internal error',
+    async (body) => {
+      const errorClient = client(
+        async () =>
+          new Response(body, {
+            status: 502,
+            headers: { 'x-trace-id': 'trace-error' },
+          }),
+      )
+
+      await expect(errorClient.getIntentStatus('intent-1')).rejects.toSatisfy(
+        (error) =>
+          error instanceof InternalServerError &&
+          error.message === 'Orchestrator request failed with status 502' &&
+          error.statusCode === 502 &&
+          error.traceId === 'trace-error',
+      )
+    },
+  )
 
   describe('chain catalog', () => {
     const chains = (name: string) =>
