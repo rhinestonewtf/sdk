@@ -1,6 +1,7 @@
 import type {
   Address,
   Chain,
+  Hash,
   HashTypedDataParameters,
   Hex,
   SignableMessage,
@@ -46,7 +47,9 @@ import type {
 } from '../clients/orchestrator/types'
 import type {
   AccountTransaction,
+  CalldataInput,
   CallInput,
+  ChainSessionConfig,
   EvmAccountConfig,
   EvmOriginTransaction,
   EvmTransaction,
@@ -114,6 +117,7 @@ import {
   projectPreparedBinding,
   restorePreparedBinding,
 } from '../transactions/intents/compatibility'
+import type { PreparedIntentExecutorOperation } from '../transactions/intents/executor-operation'
 import { normalizeIntentQuote } from '../transactions/intents/normalize'
 import { assertSupportedSigningRequests } from '../transactions/intents/prepare'
 import { sameSessionRequest } from '../transactions/intents/session-quote'
@@ -173,6 +177,41 @@ interface SubmitTransactionOptions {
 export interface SignedIntentData {
   /** One proof per signing request, in the requested order. */
   proofs: SigningProof[]
+}
+
+/** Sponsored calls on one EVM chain. Omit `grant` to use the configured owners. */
+export interface ExecutionInput {
+  readonly chain: Chain
+  readonly calls: readonly [CalldataInput, ...CalldataInput[]]
+  /** Unix seconds. Defaults to two minutes from preparation where signed expiry is supported. */
+  readonly expires?: number
+  readonly grant?: ChainSessionConfig
+}
+
+/** A signing handle bound to the account instance that prepared it. */
+class PreparedExecution {
+  private declare readonly executionHandle: never
+  readonly account: Address
+  readonly chainId: number
+  readonly intentId: bigint
+  declare readonly expires?: bigint
+  readonly digest: Hash
+
+  constructor({ operation, digest }: PreparedIntentExecutorOperation) {
+    this.account = operation.account
+    this.chainId = operation.chainId
+    this.intentId = operation.nonce
+    this.digest = digest
+    if (operation.expires !== undefined) this.expires = operation.expires
+    Object.freeze(this)
+  }
+}
+
+export type { PreparedExecution }
+
+/** An encoded IntentExecutor call ready for relay on `chainId`. */
+export interface SignedExecution extends Readonly<PreparedExecution> {
+  readonly call: { readonly to: Address; readonly data: Hex }
 }
 
 type Compat = LegacyAccountConfig<unknown>
@@ -686,6 +725,30 @@ export interface ManagedEvmAccount<
 > extends ManagedTransactionAccount<C> {
   /** The captured composite account configuration. */
   config: Readonly<CapturedConfig<C>>
+  /**
+   * Prepare sponsored same-chain calls for local signing without requesting a quote.
+   *
+   * Install IntentExecutor on the deployed or delegated Nexus account first.
+   * @param input Ordered calls with zero native value and an optional sudo session grant.
+   * @returns The operation digest, nonce and signed expiry, when supported.
+   * @example
+   * ```ts
+   * const prepared = await account.prepareExecution({ chain: base, calls: [{ to: token, data }] })
+   * ```
+   * @see {@link signExecution}
+   */
+  prepareExecution(input: ExecutionInput): Promise<PreparedExecution>
+  /**
+   * Sign a prepared execution and encode its IntentExecutor call.
+   * @param prepared The original handle from this account's `prepareExecution`.
+   * @returns Relay calldata and the intent ID to use as its nonce.
+   * @example
+   * ```ts
+   * const signed = await account.signExecution(prepared)
+   * ```
+   * @see {@link prepareExecution}
+   */
+  signExecution(prepared: PreparedExecution): Promise<SignedExecution>
   /**
    * Deploy the EVM account on a given chain.
    *
@@ -1226,6 +1289,10 @@ export function createAccountFacade<C extends RhinestoneAccountConfig>(
   // Intent identity caches are facade-scoped. Values crossing account/SDK
   // instances are reconstructed and validated by the receiving account.
   const preparedIntents = new WeakMap<object, CachedPreparedIntent>()
+  const executions = new WeakMap<
+    PreparedExecution,
+    PreparedIntentExecutorOperation
+  >()
   const signedIntents = new WeakMap<object, SignedIntent<Compat>>()
   const context = (
     method: AccountInvocationContext<LegacyAccountConfig<unknown>>['method'],
@@ -1326,6 +1393,31 @@ export function createAccountFacade<C extends RhinestoneAccountConfig>(
 
   const account: ManagedEvmAccount<C> & ManagedSolanaDeployment = {
     config: publicConfig as Readonly<CapturedConfig<C>>,
+    async prepareExecution({ chain, calls, expires, grant }) {
+      const ctx = context('prepare-intent')
+      const prepared = await workflowsFor(ctx).prepareExecution(ctx, {
+        chain: toEvmChainReference(chain.id),
+        calls: calls.map((call) => normalizeCall(call, chain.id)),
+        ...(expires === undefined ? {} : { expires }),
+        ...(grant
+          ? { grant: { ...grant, session: { ...grant.session } } }
+          : {}),
+      })
+      const handle = new PreparedExecution(prepared)
+      executions.set(handle, prepared)
+      return handle
+    },
+    async signExecution(handle) {
+      const prepared = executions.get(handle)
+      if (!prepared) {
+        throw new UnsupportedAccountCapabilityError(
+          'Use the original handle returned by prepareExecution on this account.',
+        )
+      }
+      const ctx = context('sign-intent')
+      const call = await workflowsFor(ctx).signExecution(ctx, prepared)
+      return Object.freeze({ ...handle, call: Object.freeze(call) })
+    },
     deploy: (async (
       vm: AccountVm,
       chain: Chain | SolanaChain,

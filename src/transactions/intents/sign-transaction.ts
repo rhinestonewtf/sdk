@@ -1,4 +1,5 @@
 import type { Hex } from 'viem'
+import type { EvmChainReference } from '../../chains/types'
 import type { SigningProof } from '../../clients/orchestrator/public'
 import {
   IndependentSigningNotSupportedError,
@@ -49,6 +50,7 @@ import type {
   SigningArtifact,
   SigningPayloadRegistry,
   SigningTaskTemplate,
+  SigningTranscript,
 } from '../../signing/types'
 import { signatureSpansMultipleChains } from './origin-chain'
 import { assembleProofVector, requestSetId } from './proofs'
@@ -58,6 +60,7 @@ import {
 } from './session-signing'
 import type {
   IndexedProofContribution,
+  IntentInput,
   IntentWorkflowContext,
   PreparedIntent,
   SignedIntent,
@@ -67,13 +70,43 @@ export async function signIntent<CompatibilityConfig>(
   context: IntentWorkflowContext<CompatibilityConfig>,
   prepared: PreparedIntent<CompatibilityConfig>,
 ): Promise<SignedIntent<CompatibilityConfig>> {
-  const runtime = await context.account.forChain(prepared.accountChain)
+  const { outputs, transcript } = await signIntentAuthorizations(context, {
+    chain: prepared.accountChain,
+    signing: prepared.signing,
+    resolvedSessions: prepared.resolvedSessions,
+    sessionEnvironment: prepared.sessionEnvironment,
+    signers: prepared.input.signers,
+  })
+  return {
+    prepared,
+    proofs: await collectOrderedProofs(context, prepared, outputs),
+    transcript,
+  }
+}
+
+export async function signIntentAuthorizations(
+  context: Pick<
+    IntentWorkflowContext,
+    'account' | 'signerInvoker' | 'checkpoints'
+  >,
+  authorizations: Pick<
+    PreparedIntent,
+    'signing' | 'resolvedSessions' | 'sessionEnvironment'
+  > & {
+    readonly chain: EvmChainReference
+    readonly signers?: IntentInput['signers']
+  },
+): Promise<{
+  readonly outputs: Readonly<Record<string, SigningArtifact>>
+  readonly transcript: SigningTranscript
+}> {
+  const runtime = await context.account.forChain(authorizations.chain)
   const ownerSelection =
-    prepared.input.signers?.kind === 'owner'
-      ? prepared.input.signers
+    authorizations.signers?.kind === 'owner'
+      ? authorizations.signers
       : undefined
-  const signerInvoker = prepared.resolvedSessions
-    ? createIntentSessionSignerInvoker(prepared, context.signerInvoker)
+  const signerInvoker = authorizations.resolvedSessions
+    ? createIntentSessionSignerInvoker(authorizations, context.signerInvoker)
     : context.signerInvoker
   const signing = createAccountSigningContext({
     runtime,
@@ -81,9 +114,9 @@ export async function signIntent<CompatibilityConfig>(
     signerInvoker,
     ...(ownerSelection ? { selection: ownerSelection } : {}),
   })
-  const planInput = prepared.resolvedSessions
-    ? buildSessionIntentPlanInput(prepared, signing)
-    : buildIntentPlanInput(prepared, signing)
+  const planInput = authorizations.resolvedSessions
+    ? buildSessionIntentPlanInput(authorizations, signing)
+    : buildIntentPlanInput(authorizations, signing)
   const transcript = await executeIntentSigning({
     planInput,
     context: signing,
@@ -93,11 +126,7 @@ export async function signIntent<CompatibilityConfig>(
     {},
     ...transcript.stages.map((stage) => stage.outputs),
   ) as Readonly<Record<string, SigningArtifact>>
-  return {
-    prepared,
-    proofs: await collectOrderedProofs(context, prepared, outputs),
-    transcript,
-  }
+  return { outputs, transcript }
 }
 
 /**
@@ -478,8 +507,8 @@ function independentPasskeySlot(
   }
 }
 
-function buildIntentPlanInput<CompatibilityConfig>(
-  prepared: PreparedIntent<CompatibilityConfig>,
+function buildIntentPlanInput(
+  prepared: Pick<PreparedIntent, 'signing'>,
   context: SigningContext,
 ): IntentSigningPlanCreationInput {
   const payloads: Record<Hex, SigningPayloadRegistry[Hex]> = {}

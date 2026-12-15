@@ -335,6 +335,50 @@ class UnsupportedSponsorshipApprovalError extends ExecutionError {
   }
 }
 
+/** A sponsored execution call tried to send native value. */
+class CallValueNotSupportedError extends ExecutionError {
+  constructor(params: { chainId: number; callIndex: number; value: bigint }) {
+    super({
+      message: `Call ${params.callIndex} on chain ${params.chainId} sends ${params.value} wei, but an IntentExecutor operation cannot carry native value. Remove \`value\`, or wrap the native token and transfer it as an ERC-20.`,
+      context: { ...params },
+      errorType: 'CallValueNotSupported',
+    })
+  }
+}
+
+/** A signed deadline is invalid or unsupported on the selected chain. */
+class InvalidOperationExpiryError extends ExecutionError {
+  constructor(params: {
+    chainId: number
+    expires: number
+    now: number
+    reason: 'unsupported-chain' | 'invalid'
+  }) {
+    super({
+      message:
+        params.reason === 'unsupported-chain'
+          ? `The IntentExecutor on chain ${params.chainId} cannot enforce a signed expiry. Omit \`expires\` on this chain.`
+          : `Expiry ${params.expires} must be a unix timestamp in whole seconds after now (${params.now}).`,
+      context: { ...params },
+      errorType: 'InvalidOperationExpiry',
+    })
+  }
+}
+
+/** Check for a nonzero native call value in an execution. */
+export function isCallValueNotSupportedError(
+  error: unknown,
+): error is CallValueNotSupportedError {
+  return error instanceof CallValueNotSupportedError
+}
+
+/** Check for an invalid or unsupported execution deadline. */
+export function isInvalidOperationExpiryError(
+  error: unknown,
+): error is InvalidOperationExpiryError {
+  return error instanceof InvalidOperationExpiryError
+}
+
 function isExecutionError(error: Error): error is ExecutionError {
   return error instanceof ExecutionError
 }
@@ -355,12 +399,14 @@ export {
   isExecutionError,
   isInvalidSolanaTransactionArtifactError,
   isSolanaQuoteExpiredError,
+  CallValueNotSupportedError,
   ExecutionError,
   Eip7702InitSignatureRequiredError,
   IncompleteIntentProofsError,
   IndependentSigningNotSupportedError,
   InsufficientOwnerSignaturesError,
   IntentFailedError,
+  InvalidOperationExpiryError,
   InvalidOwnerSigningOptionsError,
   InvalidPreparedTransactionError,
   InvalidSolanaTransactionArtifactError,

@@ -85,8 +85,8 @@ cycles.
 
 `bun run test:reference` builds the SDK, regenerates the reference into an
 isolated scratch directory, packs `src/`, and type-checks every rendered
-TypeScript Usage block against that package. The manifest includes 74 pages;
-CI reports the compiled block count.
+TypeScript Usage block against that package. CI reports the page and compiled
+block counts.
 The manifest and context registry must match exactly; malformed fences,
 non-public imports, casts, suppressions, missing auth, legacy fields, missing
 exports, and unavailable account capabilities fail the gate.

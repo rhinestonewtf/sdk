@@ -15,15 +15,18 @@ export type FakeRpc = {
   close(): Promise<void>
 }
 
-export async function createFakeRpc(options: {
+type FakeRpcOptions = {
   readonly chainId: number
   readonly code?: Hex
   readonly transactionCount?: bigint
+  readonly callResults?: Readonly<Record<Hex, Hex>>
   readonly responses?: Readonly<Record<string, unknown>>
   readonly errors?: Readonly<
     Record<string, { readonly code: number; readonly message: string }>
   >
-}): Promise<FakeRpc> {
+}
+
+export async function createFakeRpc(options: FakeRpcOptions): Promise<FakeRpc> {
   const requests: JsonRpcRequest[] = []
   const server = createServer((request, response) => {
     const chunks: Buffer[] = []
@@ -58,21 +61,16 @@ export async function createFakeRpc(options: {
   }
 }
 
-function handleRequest(
-  request: JsonRpcRequest,
-  options: {
-    readonly chainId: number
-    readonly code?: Hex
-    readonly transactionCount?: bigint
-    readonly responses?: Readonly<Record<string, unknown>>
-    readonly errors?: Readonly<
-      Record<string, { readonly code: number; readonly message: string }>
-    >
-  },
-) {
+function handleRequest(request: JsonRpcRequest, options: FakeRpcOptions) {
   const configuredError = options.errors?.[request.method]
   if (configuredError) {
     return { jsonrpc: '2.0', id: request.id, error: configuredError }
+  }
+  if (request.method === 'eth_call' && options.callResults) {
+    const call = request.params?.[0] as { data?: Hex } | undefined
+    const selector = call?.data?.slice(0, 10) as Hex | undefined
+    const result = selector && options.callResults[selector]
+    if (result !== undefined) return { jsonrpc: '2.0', id: request.id, result }
   }
   if (Object.hasOwn(options.responses ?? {}, request.method)) {
     return {

@@ -107,6 +107,18 @@ export const exampleContexts: Record<string, ExampleContext[]> = {
   'account/smart-sessions/sign-enable-session': [
     context(evm + argument('account', 'signEnableSession', 'details')),
   ],
+  'account/transactions/prepare-execution': [
+    context(
+      `${evm}declare const token: Address\ndeclare const data: Hex\n`,
+      "type Prepared = Assert<Equal<typeof prepared, import('@rhinestone/sdk').PreparedExecution>>",
+    ),
+  ],
+  'account/transactions/sign-execution': [
+    context(
+      `${evm}declare const prepared: import('@rhinestone/sdk').PreparedExecution\n`,
+      "type Signed = Assert<Equal<typeof signed, import('@rhinestone/sdk').SignedExecution>>",
+    ),
+  ],
   'account/transactions/prepare-transaction': [
     context(`${evm}declare const calls: import('@rhinestone/sdk').Call[]\n`),
     context(
