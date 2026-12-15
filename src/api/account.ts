@@ -182,24 +182,35 @@ export interface SignedIntentData {
 /** Sponsored calls on one EVM chain. Omit `grant` to use the configured owners. */
 export interface ExecutionInput {
   readonly chain: Chain
-  readonly calls: readonly CalldataInput[]
+  readonly calls: readonly [CalldataInput, ...CalldataInput[]]
   /** Unix seconds. Defaults to two minutes from preparation where signed expiry is supported. */
   readonly expires?: number
   readonly grant?: ChainSessionConfig
 }
 
 /** A signing handle bound to the account instance that prepared it. */
-export interface PreparedExecution {
+class PreparedExecution {
+  private declare readonly executionHandle: never
   readonly account: Address
   readonly chainId: number
   readonly intentId: bigint
-  readonly expires?: bigint
-  /** EIP-712 digest covering the ordered calls, account, nonce and optional expiry. */
+  declare readonly expires?: bigint
   readonly digest: Hash
+
+  constructor({ operation, digest }: PreparedIntentExecutorOperation) {
+    this.account = operation.account
+    this.chainId = operation.chainId
+    this.intentId = operation.nonce
+    this.digest = digest
+    if (operation.expires !== undefined) this.expires = operation.expires
+    Object.freeze(this)
+  }
 }
 
+export type { PreparedExecution }
+
 /** An encoded IntentExecutor call ready for relay on `chainId`. */
-export interface SignedExecution extends PreparedExecution {
+export interface SignedExecution extends Readonly<PreparedExecution> {
   readonly call: { readonly to: Address; readonly data: Hex }
 }
 
@@ -717,7 +728,7 @@ export interface ManagedEvmAccount<
   /**
    * Prepare sponsored same-chain calls for local signing without requesting a quote.
    *
-   * The account must be deployed or already delegated to its Nexus implementation.
+   * Install IntentExecutor on the deployed or delegated Nexus account first.
    * @param input Ordered calls with zero native value and an optional sudo session grant.
    * @returns The operation digest, nonce and signed expiry, when supported.
    * @example
@@ -1392,16 +1403,7 @@ export function createAccountFacade<C extends RhinestoneAccountConfig>(
           ? { grant: { ...grant, session: { ...grant.session } } }
           : {}),
       })
-      const operation = prepared.operation
-      const handle = Object.freeze({
-        account: operation.account,
-        chainId: operation.chainId,
-        intentId: operation.nonce,
-        digest: prepared.digest,
-        ...(operation.expires === undefined
-          ? {}
-          : { expires: operation.expires }),
-      })
+      const handle = new PreparedExecution(prepared)
       executions.set(handle, prepared)
       return handle
     },

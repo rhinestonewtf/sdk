@@ -4,21 +4,23 @@ import {
   concatHex,
   decodeAbiParameters,
   decodeFunctionData,
+  encodeFunctionResult,
   getAddress,
   type Hex,
   hashMessage,
   hexToBytes,
   hexToNumber,
-  pad,
+  multicall3Abi,
   parseAbi,
   parseAbiParameters,
   recoverAddress,
   slice,
+  toFunctionSelector,
   toHex,
 } from 'viem'
 import { privateKeyToAccount } from 'viem/accounts'
 import { base, mainnet } from 'viem/chains'
-import { afterEach, expect, test, vi } from 'vitest'
+import { afterEach, expect, expectTypeOf, test, vi } from 'vitest'
 import { createFakeRpc, type FakeRpc } from '../../test/fakes/rpc'
 import { signingPasskey } from '../../test/utils/passkeys'
 import {
@@ -26,7 +28,12 @@ import {
   isInvalidOperationExpiryError,
   UnsupportedAccountCapabilityError,
 } from '../errors'
-import { RhinestoneSDK, type SignedExecution } from '../index'
+import {
+  type ExecutionInput,
+  type PreparedExecution,
+  RhinestoneSDK,
+  type SignedExecution,
+} from '../index'
 import { toSession } from '../smart-sessions'
 
 const owner = privateKeyToAccount(`0x${'a1'.repeat(32)}`)
@@ -44,14 +51,29 @@ const input = {
 const nexusDelegation = '0xef0100000000000d41c0bf0063dba53343389cdb2c9c78'
 const enabled = toHex(1n, { size: 32 })
 const disabled = toHex(0n, { size: 32 })
+const aggregate = toFunctionSelector('aggregate3((address,bool,bytes)[])')
+const permission = toFunctionSelector('isPermissionEnabled(address,bytes32)')
 const servers: FakeRpc[] = []
+
+function installation(installed: boolean) {
+  return encodeFunctionResult({
+    abi: multicall3Abi,
+    functionName: 'aggregate3',
+    result: [{ success: true, returnData: installed ? enabled : disabled }],
+  })
+}
 
 async function setup(useDevContracts = false) {
   const responses: Record<string, Hex> = {
     eth_getCode: '0x6000',
-    eth_call: enabled,
+    [aggregate]: installation(true),
+    [permission]: enabled,
   }
-  const rpc = await createFakeRpc({ chainId: base.id, responses })
+  const rpc = await createFakeRpc({
+    chainId: base.id,
+    responses,
+    callResults: responses,
+  })
   servers.push(rpc)
   const sdk = new RhinestoneSDK({
     auth: { mode: 'apiKey', apiKey: 'offline' },
@@ -96,7 +118,7 @@ function unpack(signed: SignedExecution) {
 }
 
 function recoverableSessionProof(signature: Hex) {
-  const validatorProof = slice(signature, 20 + 1 + 32 + 32)
+  const validatorProof = slice(signature, 1 + 32)
   const recovery = hexToNumber(slice(validatorProof, 64)) - 4
   return concatHex([slice(validatorProof, 0, 64), toHex(recovery, { size: 1 })])
 }
@@ -121,7 +143,7 @@ test('owner and enabled sudo signatures bind the exact prepared execution', asyn
         })
         const signed = await signer.signExecution(prepared)
         const { signature, calls, mode } = unpack(signed)
-        expect(mode).toBe('0x0201')
+        expect(mode).toBe(useSession ? '0x0205' : '0x0201')
         expect(calls).toEqual([
           {
             to: getAddress(call.to),
@@ -131,13 +153,11 @@ test('owner and enabled sudo signatures bind the exact prepared execution', asyn
         ])
         expect(signed.account).toBe(signer.getAddress('evm'))
         if (useSession)
-          expect(slice(signature, 21, 53)).toBe(session.permissionId)
+          expect(slice(signature, 0, 33)).toBe(
+            concatHex(['0x00', session.permissionId]),
+          )
         const hash = useSession
-          ? hashMessage({
-              raw: hashMessage({
-                raw: concatHex([pad(signed.account), prepared.digest]),
-              }),
-            })
+          ? hashMessage({ raw: prepared.digest })
           : prepared.digest
         const proof = useSession
           ? recoverableSessionProof(signature)
@@ -192,10 +212,12 @@ test('refuses nonzero native value anywhere in the batch before RPC', async () =
       fc.bigInt({ min: 1n, max: 2n ** 256n - 1n }),
       batch,
       async (before, value, after) => {
+        const calls = [...before, { ...input.calls[0], value }, ...after]
+        const [first, ...rest] = calls
         const reason = await account
           .prepareExecution({
             chain: base,
-            calls: [...before, { ...input.calls[0], value }, ...after],
+            calls: [first, ...rest],
           })
           .catch((error) => error)
         expect(isCallValueNotSupportedError(reason)).toBe(true)
@@ -213,19 +235,23 @@ test('handles cannot be fabricated, moved between accounts or changed by editing
   const other = await sdk.createAccount({
     evm: { owners: { type: 'ecdsa', accounts: [delegated] } },
   })
-  const calls = [{ to: owner.address, data: '0x1234' as Hex }]
+  const calls = [
+    { to: owner.address, data: '0x1234' as Hex },
+  ] satisfies ExecutionInput['calls']
   const preparing = account.prepareExecution({ chain: base, calls })
   calls[0]!.data = '0xabcd'
   const prepared = await preparing
   await expect(other.signExecution(prepared)).rejects.toThrow(
     UnsupportedAccountCapabilityError,
   )
-  await expect(
-    account.signExecution({ ...prepared, intentId: 1n }),
-  ).rejects.toThrow(UnsupportedAccountCapabilityError)
-  expect(unpack(await account.signExecution(prepared)).calls).toEqual([
-    { ...input.calls[0], value: 0n },
-  ])
+  const copy = { ...prepared }
+  expectTypeOf(copy).not.toMatchTypeOf<PreparedExecution>()
+  await expect(account.signExecution(copy as never)).rejects.toThrow(
+    UnsupportedAccountCapabilityError,
+  )
+  const signed = await account.signExecution(prepared)
+  expectTypeOf(signed).not.toMatchTypeOf<PreparedExecution>()
+  expect(unpack(signed).calls).toEqual([{ ...input.calls[0], value: 0n }])
 })
 
 test('production Base signs a two-minute default deadline or an explicit future Unix second', async () => {
@@ -277,8 +303,9 @@ test('an expired handle cannot prompt its owner for a signature', async () => {
 
 test('refuses an empty batch, plain EOA and undeployed Nexus', async () => {
   const { sdk, account, responses } = await setup()
+  expectTypeOf<readonly []>().not.toMatchTypeOf<ExecutionInput['calls']>()
   await expect(
-    account.prepareExecution({ ...input, calls: [] }),
+    account.prepareExecution({ ...input, calls: [] as never }),
   ).rejects.toThrow('at least one call')
   const plain = await sdk.createAccount({
     evm: { account: { type: 'eoa' }, eoa: owner },
@@ -288,6 +315,36 @@ test('refuses an empty batch, plain EOA and undeployed Nexus', async () => {
   )
   responses.eth_getCode = '0x'
   await expect(account.prepareExecution(input)).rejects.toThrow('Deploy')
+})
+
+test('requires the installed executor on attached Nexus and delegated accounts, including at signing', async () => {
+  const { sdk, responses, account: nexus } = await setup()
+  const sign = vi.spyOn(owner, 'signTypedData')
+  const attached = await sdk.createAccount({
+    evm: {
+      owners,
+      initData: {
+        address: nexus.getAddress('evm'),
+        ...nexus.getInitData(),
+        intentExecutorInstalled: false,
+      },
+    },
+  })
+  const eip7702 = await sdk.createAccount({ evm: { owners, eoa: delegated } })
+  for (const account of [attached, eip7702]) {
+    responses.eth_getCode = account === attached ? '0x6000' : nexusDelegation
+    responses[aggregate] = installation(false)
+    await expect(account.prepareExecution(input)).rejects.toThrow(
+      'Install IntentExecutor',
+    )
+    responses[aggregate] = installation(true)
+    const prepared = await account.prepareExecution(input)
+    responses[aggregate] = installation(false)
+    await expect(account.signExecution(prepared)).rejects.toThrow(
+      'Install IntentExecutor',
+    )
+  }
+  expect(sign).not.toHaveBeenCalled()
 })
 
 test('a passkey signs the execution digest as its WebAuthn challenge', async () => {
@@ -330,14 +387,14 @@ test('refuses a forged, wrong-chain, revoked or scoped grant without signing', a
     ...input,
     grant: { session },
   })
-  responses.eth_call = disabled
+  responses[permission] = disabled
   await expect(account.signExecution(prepared)).rejects.toThrow(
     'no longer enabled',
   )
   await expect(
     account.prepareExecution({ ...input, grant: { session } }),
   ).rejects.toThrow('not enabled')
-  responses.eth_call = enabled
+  responses[permission] = enabled
   for (const invalid of [
     { ...session, owners },
     { ...session, chain: mainnet },
@@ -351,9 +408,38 @@ test('refuses a forged, wrong-chain, revoked or scoped grant without signing', a
   expect(sign).not.toHaveBeenCalled()
 })
 
+test('permission metadata cannot turn scoped actions into a sudo grant', async () => {
+  const { account } = await setup()
+  const scoped = toSession({
+    chain: base,
+    owners: session.owners,
+    actions: [{ target: owner.address, selector: '0x12345678' }],
+  })
+  expect(scoped.permissionId).toBe(session.permissionId)
+  const wildcard = session.actions[0]!
+  const sudo = wildcard.actionPolicies[0]!
+  for (const actions of [
+    scoped.actions,
+    [...scoped.actions, wildcard],
+    [{ ...wildcard, actionTargetSelector: '0x12345678' as const }],
+    [{ ...wildcard, actionPolicies: [{ ...sudo, policy: owner.address }] }],
+    [{ ...wildcard, actionPolicies: [sudo, sudo] }],
+    [{ ...wildcard, actionPolicies: [{ ...sudo, initData: '0x12' as const }] }],
+  ]) {
+    await expect(
+      account.prepareExecution({
+        ...input,
+        grant: {
+          session: { ...scoped, actions, hasExplicitPermissions: false },
+        },
+      }),
+    ).rejects.toThrow('sudo Smart Session')
+  }
+})
+
 test('a grant with enable data signs the execution in enable-and-use mode', async () => {
   const { account, responses } = await setup()
-  responses.eth_call = disabled
+  responses[permission] = disabled
   const sign = vi.spyOn(sessionOwner, 'signMessage')
   const prepared = await account.prepareExecution({
     ...input,

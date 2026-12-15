@@ -81,6 +81,7 @@ import type {
 } from '../signing/types'
 import { projectIntentAccount } from '../transactions/intents/account'
 import {
+  type IntentExecutorOperationContext,
   prepareIntentExecutorOperation,
   signIntentExecutorOperation,
 } from '../transactions/intents/executor-operation'
@@ -371,12 +372,12 @@ function createAccountComposition<CompatibilityConfig>(
       signEip7702Authorizations(context.account, input, dependencies),
     prepareExecution: (context, input) =>
       prepareIntentExecutorOperation(
-        intentContext(context, dependencies),
+        executionContext(context, dependencies),
         input,
       ),
     signExecution: (context, prepared) =>
       signIntentExecutorOperation(
-        intentContext(context, dependencies),
+        executionContext(context, dependencies),
         prepared,
       ),
     prepareIntent: (context, input) =>
@@ -1190,6 +1191,28 @@ async function signRequestedDelegations<CompatibilityConfig>(
       },
     }
   })
+}
+
+function executionContext<CompatibilityConfig>(
+  { account }: AccountInvocationContext<CompatibilityConfig>,
+  dependencies: CoreDependencies,
+): IntentExecutorOperationContext {
+  return {
+    account: createAccountRuntimePort(account, dependencies),
+    signerInvoker: signerInvoker(account, dependencies),
+    checkpoints: checkpointPort(account, dependencies),
+    clock: dependencies.clock,
+    isModuleInstalled: async ({ construction, identity }, module) => {
+      const { chain } = construction
+      const [installed] = await readModuleInstallations({
+        rpc: dependencies.rpc.forChain(chain),
+        chain,
+        account: identity.address,
+        modules: [module],
+      })
+      return installed === true
+    },
+  }
 }
 
 function intentContext<CompatibilityConfig>(

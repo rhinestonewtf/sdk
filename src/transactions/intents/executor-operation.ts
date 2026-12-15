@@ -25,12 +25,18 @@ import {
   type IntentExecutorOperation,
   supportsSignedExpiry,
 } from '../../modules/intent-executor'
+import type { ResolvedModule } from '../../modules/types'
 import { defineValidator } from '../../modules/validators/definition'
 import { resolveValidator } from '../../modules/validators/resolve'
 import {
   getPermissionIdFromData,
   getSessionData,
 } from '../../modules/validators/smart-sessions/digest'
+import { SUDO_POLICY_ADDRESS } from '../../modules/validators/smart-sessions/policies/addresses'
+import {
+  SMART_SESSIONS_FALLBACK_TARGET_FLAG,
+  SMART_SESSIONS_FALLBACK_TARGET_SELECTOR_FLAG,
+} from '../../modules/validators/smart-sessions/resolve'
 import type {
   ResolvedSessionSignerSet,
   Session,
@@ -58,6 +64,10 @@ const ARTIFACT_ID = 'operation'
 
 export interface IntentExecutorOperationContext {
   readonly account: AccountRuntimePort
+  readonly isModuleInstalled: (
+    runtime: AccountRuntime,
+    module: ResolvedModule,
+  ) => Promise<boolean>
   readonly signerInvoker: SignerInvocationPort
   readonly checkpoints: SigningCheckpointPort
   readonly clock: { readonly now: () => number }
@@ -93,7 +103,7 @@ export async function prepareIntentExecutorOperation(
 ): Promise<PreparedIntentExecutorOperation> {
   const calls = operationCalls(input)
   const runtime = await context.account.forChain(input.chain)
-  assertExecutionAccount(runtime)
+  const intentExecutor = await requireIntentExecutor(context, runtime)
   const environment = runtime.construction.sessions.environment
   const expires = operationExpiry(input, environment, context.clock.now())
   const grant = await resolveOperationGrant(context, input, runtime)
@@ -101,10 +111,10 @@ export async function prepareIntentExecutorOperation(
   const intentId = createIntentId(environment, context.randomBytes)
   const operation: IntentExecutorOperation = {
     chainId: input.chain.id,
-    intentExecutor: getAddress(getIntentExecutorModule(environment).address),
+    intentExecutor,
     account: runtime.identity.address,
     nonce: intentId,
-    signatureMode: grant?.verifyExecutions ? 5 : 1,
+    signatureMode: grant ? 5 : 1,
     calls,
     ...(expires === undefined ? {} : { expires }),
   }
@@ -135,8 +145,11 @@ export async function signIntentExecutorOperation(
   prepared: PreparedIntentExecutorOperation,
 ): Promise<IntentExecutorLegCall> {
   const runtime = await context.account.forChain(prepared.chain)
-  assertExecutionAccount(runtime)
-  if (!isAddressEqual(runtime.identity.address, prepared.operation.account)) {
+  const intentExecutor = await requireIntentExecutor(context, runtime)
+  if (
+    !isAddressEqual(runtime.identity.address, prepared.operation.account) ||
+    !isAddressEqual(intentExecutor, prepared.operation.intentExecutor)
+  ) {
     throw new UnsupportedAccountCapabilityError(
       'The signing account changed. Prepare the execution again.',
     )
@@ -201,7 +214,10 @@ export function createIntentId(
   return BigInt(`${INTENT_ID_DIGIT[environment]}${digits.slice(1)}`)
 }
 
-function assertExecutionAccount(runtime: AccountRuntime) {
+async function requireIntentExecutor(
+  context: IntentExecutorOperationContext,
+  runtime: AccountRuntime,
+): Promise<Address> {
   const { construction, adapter, identity } = runtime
   if (identity.definition.kind !== 'nexus') {
     throw new UnsupportedAccountCapabilityError(
@@ -224,13 +240,31 @@ function assertExecutionAccount(runtime: AccountRuntime) {
       'Deploy the Nexus account on this chain before preparing an execution.',
     )
   }
+  const executor = getIntentExecutorModule(construction.sessions.environment)
+  if (!(await context.isModuleInstalled(runtime, executor))) {
+    throw new UnsupportedAccountCapabilityError(
+      `Install IntentExecutor on account ${identity.address} on chain ${construction.chain.id} before preparing or signing an execution.`,
+    )
+  }
+  return getAddress(executor.address)
 }
 
 function assertSessionAuthority(session: Session) {
+  const [action] = session.actions
+  const policy = action?.actionPolicies[0]
   if (
+    session.actions.length !== 1 ||
+    action?.actionTarget !== SMART_SESSIONS_FALLBACK_TARGET_FLAG ||
+    action.actionTargetSelector !==
+      SMART_SESSIONS_FALLBACK_TARGET_SELECTOR_FLAG ||
+    action.actionPolicies.length !== 1 ||
+    !policy ||
+    !isAddressEqual(policy.policy, SUDO_POLICY_ADDRESS) ||
+    policy.initData !== '0x' ||
     session.hasExplicitPermissions ||
     session.oneTimeUse ||
     session.swap ||
+    session.claimPolicies.length ||
     session.settlementLayers?.length
   ) {
     throw new UnsupportedAccountCapabilityError(
@@ -322,7 +356,7 @@ async function resolveOperationGrant(
   return {
     kind: 'smart-session',
     session,
-    verifyExecutions: !enabled,
+    verifyExecutions: true,
     ...(!enabled && enableData ? { enableData } : {}),
   }
 }
@@ -345,9 +379,7 @@ function operationSigningInput(input: {
   return {
     id: keccak256(stringToHex(input.intentId.toString())),
     preparedSignatureMode: input.sessions
-      ? input.sessions[input.chain.id]?.verifyExecutions
-        ? 'session-with-execution-verification'
-        : 'session'
+      ? 'session-with-execution-verification'
       : 'default',
     ...intentSigningTopology(input.runtime, input.sessions),
     requests: [

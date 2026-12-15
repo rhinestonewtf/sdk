@@ -119,6 +119,7 @@ describe(`IntentExecutor operations match orchestrator v1 @ ${vectors.provenance
       const prepared = await prepareIntentExecutorOperation(
         {
           account: { forChain: async () => account },
+          isModuleInstalled: async () => true,
           signerInvoker: { invoke: async () => ({}) as never },
           checkpoints: {
             read: async (checkpoint) => [
