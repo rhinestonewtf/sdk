@@ -553,6 +553,7 @@ authorizes a single `execute` per UserOperation, so the calls from
 | System                  | Purpose                                   | Interface                    |
 | ----------------------- | ----------------------------------------- | ---------------------------- |
 | Rhinestone Orchestrator | Intent quoting, routing, status           | HTTP (`clients/orchestrator/`) |
+| Orchestrator v2         | Intent submission (`POST /intents`)       | HTTP (`clients/orchestrator-v2/`) |
 | Relayer market          | Cross-chain settlement (Across/Relay/Eco) | via orchestrator             |
 | Bundler / paymaster / RPC | ERC-4337 preparation and submission     | `clients/bundler/`, `clients/paymaster/`, `clients/rpc/` (viem peer) |
 | JWT backend             | Mints short-lived auth tokens (JWT mode)  | `jwt-server/`                |
@@ -562,3 +563,7 @@ authorizes a single `execute` per UserOperation, so the calls from
 only when the transaction carries a `hyperCore` option that needs resolving. It
 happens before the quote because the quote's signing requests register an agent
 derived from the action's bytes, so the action cannot be completed afterwards.
+
+Orchestrator v2 stores an intent before forwarding it. A failed submission
+can still execute, so a replacement needs proof that the signed operation
+expired without executing.

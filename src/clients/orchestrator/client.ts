@@ -3,7 +3,12 @@ import type { ResolvedSdkConfig } from '../../config/resolved'
 import type { OrchestratorAuthPort } from './auth'
 import { createOrchestratorAuth } from './auth'
 import { ChainCatalog, parseChains } from './chain-catalog'
-import { type FetchPort, fetchOrchestratorJson } from './fetch'
+import {
+  type FetchPort,
+  fetchOrchestratorJson,
+  resolveOrchestratorUrl,
+  toOrchestratorError,
+} from './fetch'
 import {
   mapIntentRequestToWire,
   mapIntentStatusFromWire,
@@ -20,6 +25,7 @@ import type { OrchestratorQuoteContext } from './types'
 import type { WireChainsResponse } from './wire'
 
 const SDK_VERSION = '3.4.1'
+export { SDK_VERSION }
 const API_VERSION = '2026-09.caucasus'
 // Bounds how long a killed layer or pulled settlement address stays pinnable.
 const CHAIN_CATALOG_TTL_MS = 10 * 60 * 1000
@@ -49,7 +55,7 @@ export function createOrchestratorClient(
       : await options.auth.getHeaders()
     return fetchOrchestratorJson({
       fetch: fetchPort,
-      url: new URL(input.path, withTrailingSlash(options.url)).toString(),
+      url: resolveOrchestratorUrl(options.url, input.path),
       init: {
         method: input.method ?? 'GET',
         headers: {
@@ -63,6 +69,7 @@ export function createOrchestratorClient(
           ? {}
           : { body: JSON.stringify(input.body) }),
       },
+      toError: toOrchestratorError,
     })
   }
 
@@ -173,8 +180,4 @@ export function createConfiguredOrchestratorClient(
     headers: config.headers,
     ...(fetch ? { fetch } : {}),
   })
-}
-
-function withTrailingSlash(value: string): string {
-  return value.endsWith('/') ? value : `${value}/`
 }
