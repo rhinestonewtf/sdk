@@ -26,7 +26,7 @@ export interface RpcPort {
 }
 
 export interface IntentExecutionPort {
-  readonly getHead: () => Promise<{
+  readonly getHead: (blockTag: 'latest' | 'finalized') => Promise<{
     readonly number: bigint
     readonly timestamp: bigint
   }>

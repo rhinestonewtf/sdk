@@ -7,9 +7,14 @@ import {
 import { base } from 'viem/chains'
 import { describe, expect, test, vi } from 'vitest'
 import { createFakeRpc } from '../../../test/fakes/rpc'
+import {
+  IntentIdConflictError,
+  IntentSubmissionFailedError,
+} from '../../clients/orchestrator-v2/errors'
+import type { OrchestratorV2Port } from '../../clients/orchestrator-v2/port'
 import { createRpcReadPort } from '../../clients/rpc/client'
 import type { IntentExecutionPort } from '../../clients/rpc/port'
-import { waitForIntentExecution } from './execution'
+import { submitExecution, waitForIntentExecution } from './execution'
 
 const execution = {
   account: '0x00000000000000000000000000000000000000ab',
@@ -29,6 +34,132 @@ function clock() {
     },
   }
 }
+
+describe('signed execution submission', () => {
+  const signed = {
+    account: execution.account,
+    intentId: execution.intentId,
+    call: { to: execution.executor, data: '0x1234' },
+    expires: 100n,
+  } as const
+  const failed = new IntentSubmissionFailedError({
+    message: 'not forwarded',
+    traceId: 'first',
+  })
+
+  function context(failure: Error) {
+    return {
+      rpc: {
+        getHead: vi
+          .fn<IntentExecutionPort['getHead']>()
+          .mockImplementation(async (tag) =>
+            tag === 'latest'
+              ? { number: 17n, timestamp: 98n }
+              : { number: 20n, timestamp: 101n },
+          ),
+        findExecution: vi
+          .fn<IntentExecutionPort['findExecution']>()
+          .mockResolvedValue(undefined),
+      },
+      client: {
+        submitIntent: vi
+          .fn<OrchestratorV2Port['submitIntent']>()
+          .mockRejectedValueOnce(failure)
+          .mockImplementation(async ({ intentId }) => ({
+            intentId,
+            traceId: 'second',
+          })),
+      },
+      chainId: 'eip155:8453' as const,
+      clock: clock(),
+      timeoutMs: 2_000,
+    }
+  }
+
+  test.each([
+    failed,
+    new DOMException('deadline', 'TimeoutError'),
+    new TypeError('fetch failed', {
+      cause: { code: 'UND_ERR_HEADERS_TIMEOUT' },
+    }),
+  ])(
+    'replaces the nonce only after a finalized empty window: %s',
+    async (failure) => {
+      const input = context(failure)
+      const next = { ...signed, intentId: signed.intentId + 1n, expires: 200n }
+      const result = await submitExecution(input, signed, async () => {
+        expect(input.rpc.getHead).toHaveBeenLastCalledWith('finalized')
+        expect(input.rpc.findExecution).toHaveBeenCalledWith({
+          executor: execution.executor,
+          account: execution.account,
+          nonce: execution.intentId,
+          fromBlock: 17n,
+          toBlock: 20n,
+        })
+        return next
+      })
+      expect(
+        input.client.submitIntent.mock.calls.map(([intent]) => intent.intentId),
+      ).toEqual([signed.intentId, next.intentId])
+      expect(result).toMatchObject({
+        intentId: next.intentId,
+        traceId: 'second',
+      })
+    },
+  )
+
+  test('recovers the original fill after an ambiguous failure', async () => {
+    const input = context(failed)
+    input.rpc.findExecution.mockResolvedValue(transactionHash)
+    const replace = vi.fn(async () => signed)
+    await expect(
+      submitExecution(input, signed, replace),
+    ).resolves.toMatchObject({
+      intentId: signed.intentId,
+      traceId: 'first',
+      transactionHash,
+    })
+    expect(replace).not.toHaveBeenCalled()
+    expect(input.client.submitIntent).toHaveBeenCalledOnce()
+  })
+
+  test.each([
+    new IntentIdConflictError({ message: 'already exists' }),
+    new DOMException('cancelled', 'AbortError'),
+  ])('never re-signs after %s', async (failure) => {
+    const input = context(failure)
+    const replace = vi.fn(async () => signed)
+    await expect(submitExecution(input, signed, replace)).rejects.toBe(failure)
+    expect(input.rpc.findExecution).not.toHaveBeenCalled()
+    expect(replace).not.toHaveBeenCalled()
+  })
+
+  test('does not replace a non-expiring signature or infer expiry from a stalled chain', async () => {
+    const input = context(failed)
+    const replace = vi.fn(async () => signed)
+    const { expires: _, ...unbounded } = signed
+    await expect(submitExecution(input, unbounded, replace)).rejects.toBe(
+      failed,
+    )
+    input.client.submitIntent.mockRejectedValueOnce(failed)
+    input.rpc.getHead.mockResolvedValue({ number: 17n, timestamp: 99n })
+    await expect(submitExecution(input, signed, replace)).rejects.toBe(failed)
+    expect(replace).not.toHaveBeenCalled()
+  })
+
+  test('a second failed submission never triggers a third signature', async () => {
+    const input = context(failed)
+    input.client.submitIntent.mockRejectedValueOnce(failed)
+    const replace = vi.fn(async () => ({
+      ...signed,
+      intentId: signed.intentId + 1n,
+      expires: 200n,
+    }))
+    await expect(submitExecution(input, signed, replace)).rejects.toBe(failed)
+    expect(replace).toHaveBeenCalledOnce()
+    expect(input.client.submitIntent).toHaveBeenCalledTimes(2)
+  })
+})
 
 describe('IntentExecutor event tracking', () => {
   test('matches the emitter and both non-indexed fields, ignoring removed logs', async () => {

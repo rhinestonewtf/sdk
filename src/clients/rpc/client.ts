@@ -35,7 +35,7 @@ export function createRpcReadPort(
     } as never) as Promise<TResult>
 
   return {
-    getHead: () => client.getBlock({ blockTag: 'latest' }),
+    getHead: (blockTag) => client.getBlock({ blockTag }),
     findExecution: async ({ executor, account, nonce, fromBlock, toBlock }) => {
       const logs = await client.getLogs({
         address: executor,
