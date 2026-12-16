@@ -76,11 +76,9 @@ invented destination execution. These deterministic tests do not prove
 live ACROSS liquidity or settlement; testnet acceptance must verify ACROSS itself
 in both directions against the exact candidate SDK, not fallback success.
 
-`src/execution/tracking.test.ts` exercises log windows, reorgs, finality and
-deadlines with a fake clock and RPC reads. `src/execution/submission.test.ts`
-uses the same fakes to verify when a failed submission can be replaced.
-`src/api/execution.test.ts` covers account handles, request bodies, log
-decoding and public errors through the HTTP and RPC adapters.
+In sponsored execution tests, advance the clock and the two chain heads
+independently. A timeout cannot prove expiry. A reorg can move a fill into
+an already scanned block, so replacement requires a full rescan after finality.
 
 The pure-core gate requires 95% statements, lines, and functions and 90%
 branches. Contract-only files are excluded. The architecture check rejects

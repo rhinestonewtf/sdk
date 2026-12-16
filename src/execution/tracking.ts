@@ -95,13 +95,12 @@ async function pollExecution(
     const finalized =
       expires === undefined ? undefined : await reader.getHead('finalized')
     const head = await reader.getHead('latest')
-    const expired =
+    const expiryIsFinal =
       expires !== undefined &&
       finalized !== undefined &&
       finalized.timestamp > expires &&
       head.number >= finalized.number
-    // A reorg can move a fill into an already scanned block before finality.
-    if (expired) fromBlock = execution.fromBlock
+    if (expiryIsFinal) fromBlock = execution.fromBlock
     while (fromBlock <= head.number) {
       const last = fromBlock + BLOCK_RANGE - 1n
       const toBlock = last < head.number ? last : head.number
@@ -115,7 +114,7 @@ async function pollExecution(
       if (transactionHash) return { status: 'executed', transactionHash }
       fromBlock = toBlock + 1n
     }
-    if (expired) return { status: 'expired', expires }
+    if (expiryIsFinal) return { status: 'expired', expires }
     const remaining = deadline - clock.now()
     if (!(remaining > 0)) return { status: 'timeout' }
     await clock.sleep(Math.min(POLL_INTERVAL_MS, remaining))
