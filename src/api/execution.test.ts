@@ -787,6 +787,18 @@ describe('submission and onchain tracking', () => {
     expect(error.message).toContain('Call `waitForExecution` again')
   })
 
+  test('waits without a deadline when the timeout is infinite', async () => {
+    const { account, chain, sign } = await tracked()
+    const signed = await sign()
+    const submitted = await account.submitExecution(signed)
+    chain.logs.push(fill(signed, 17n))
+    await expect(
+      account.waitForExecution(submitted, {
+        timeout: Number.POSITIVE_INFINITY,
+      }),
+    ).resolves.toEqual({ transactionHash: keccak256(toHex(signed.intentId)) })
+  })
+
   test('bounds stalled RPC reads by the wait timeout', async () => {
     const { account, chain, sign } = await tracked()
     const submitted = await account.submitExecution(await sign())
@@ -975,13 +987,19 @@ describe('submission and onchain tracking', () => {
     const foreign = await other.signExecution(
       await other.prepareExecution({ chain: baseSepolia, calls: input.calls }),
     )
-    for (const replacement of [signed, await sign(base), foreign]) {
+    const replacements = [
+      signed,
+      await sign(base),
+      foreign,
+      { ...(await sign()) },
+    ]
+    for (const replacement of replacements) {
       orchestrator.respond(() => errorResponse(500, 'submission_failed'))
       await expect(
         account.submitExecution(signed, { replace: async () => replacement }),
       ).rejects.toBeInstanceOf(UnsupportedAccountCapabilityError)
     }
-    expect(orchestrator.requests).toHaveLength(3)
+    expect(orchestrator.requests).toHaveLength(replacements.length)
   })
 
   test('production refuses submission before any request', async () => {
@@ -1002,7 +1020,7 @@ describe('submission and onchain tracking', () => {
     expect(rpc.requests).toHaveLength(requests)
   })
 
-  test('refuses a changed or foreign signed call before any request', async () => {
+  test('refuses anything but this account’s unchanged signed execution before any request', async () => {
     const { sdk, account, orchestrator, rpc, sign } = await tracked()
     const signed = await sign()
     const other = await sdk.createAccount({
@@ -1013,22 +1031,29 @@ describe('submission and onchain tracking', () => {
     )
     const requests = rpc.requests.length
     const changed = fc.oneof(
-      fc
-        .uint8Array({ minLength: 20, maxLength: 20 })
-        .map((bytes) => ({ ...signed.call, to: bytesToHex(bytes) })),
-      fc.integer({ min: 0, max: 4 + 32 * 4 }).map((length) => ({
-        ...signed.call,
-        data: slice(signed.call.data, 0, length),
+      fc.uint8Array({ minLength: 20, maxLength: 20 }).map((bytes) => ({
+        ...signed,
+        call: { ...signed.call, to: bytesToHex(bytes) },
       })),
-      fc.constant(foreign.call),
+      fc.integer({ min: 0, max: 4 + 32 * 4 }).map((length) => ({
+        ...signed,
+        call: { ...signed.call, data: slice(signed.call.data, 0, length) },
+      })),
+      fc.constantFrom(base.id, mainnet.id).map((chainId) => ({
+        ...signed,
+        chainId,
+      })),
+      fc.constant({ ...signed }),
+      fc.constant(foreign),
     )
     await fc.assert(
-      fc.asyncProperty(changed, async (call) => {
-        await expect(
-          account.submitExecution({ ...signed, call }),
-        ).rejects.toBeInstanceOf(UnsupportedAccountCapabilityError)
+      fc.asyncProperty(changed, async (copy) => {
+        await expect(account.submitExecution(copy)).rejects.toBeInstanceOf(
+          UnsupportedAccountCapabilityError,
+        )
       }),
     )
+    expect(Object.isFrozen(signed) && Object.isFrozen(signed.call)).toBe(true)
     await expect(other.submitExecution(signed)).rejects.toBeInstanceOf(
       UnsupportedAccountCapabilityError,
     )

@@ -1241,8 +1241,6 @@ function executionTrackingContext<CompatibilityConfig>(
   dependencies: CoreDependencies,
 ): IntentExecutionContext {
   return {
-    accountAddress: (chain) =>
-      createStaticAccountRuntime(account, chain, false).identity.address,
     executor: getIntentExecutorModule(account.sessions.environment).address,
     rpc: dependencies.intentExecutions,
     ...(dependencies.orchestratorV2

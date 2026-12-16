@@ -818,7 +818,7 @@ export interface ManagedEvmAccount<
    * @throws IntentRejectedError when the orchestrator refuses the execution; nothing was stored
    * @throws IntentIdConflictError when this execution was already submitted; wait on that submission instead
    * @throws IntentSubmissionFailedError when the execution was stored but not relayed; it can still run until it expires
-   * @throws UnsupportedAccountCapabilityError when `signed.call` was changed or signed by another account or environment, `replace` returned the same intent ID or another chain, or the SDK runs in production
+   * @throws UnsupportedAccountCapabilityError when `signed`, or the result of `replace`, is not an unchanged `signExecution` result of this account instance, `replace` returned the same intent ID or another chain, or the SDK runs in production
    * @example
    * ```ts
    * const submitted = await account.submitExecution(signed)
@@ -1409,10 +1409,19 @@ export function createAccountFacade<C extends RhinestoneAccountConfig>(
     PreparedExecution,
     PreparedIntentExecutorOperation
   >()
+  const signedExecutions = new WeakSet<SignedExecution>()
   const submittedExecutions = new WeakMap<
     SubmittedExecution,
     SubmittedIntentExecution
   >()
+  const requireSigned = (signed: SignedExecution) => {
+    if (!signedExecutions.has(signed)) {
+      throw new UnsupportedAccountCapabilityError(
+        'Submit the unchanged result of signExecution on this account.',
+      )
+    }
+    return signed
+  }
   const signedIntents = new WeakMap<object, SignedIntent<Compat>>()
   const context = (
     method: AccountInvocationContext<LegacyAccountConfig<unknown>>['method'],
@@ -1536,14 +1545,18 @@ export function createAccountFacade<C extends RhinestoneAccountConfig>(
       }
       const ctx = context('sign-intent')
       const call = await workflowsFor(ctx).signExecution(ctx, prepared)
-      return Object.freeze({ ...handle, call: Object.freeze(call) })
+      const signed = Object.freeze({ ...handle, call: Object.freeze(call) })
+      signedExecutions.add(signed)
+      return signed
     },
     async submitExecution(signed, options) {
+      requireSigned(signed)
+      const replace = options?.replace
       const ctx = context('submit-intent')
       const submitted = await workflowsFor(ctx).submitExecution(
         ctx,
         signed,
-        options?.replace,
+        replace && (async () => requireSigned(await replace())),
       )
       const handle = new SubmittedExecution(submitted)
       submittedExecutions.set(handle, submitted)

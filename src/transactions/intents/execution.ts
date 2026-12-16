@@ -1,4 +1,4 @@
-import { type Address, type Hash, isAddressEqual } from 'viem'
+import type { Address, Hash } from 'viem'
 import { toEvmChainReference } from '../../chains/caip2'
 import type { EvmChainReference } from '../../chains/types'
 import { IntentSubmissionFailedError } from '../../clients/orchestrator-v2/errors'
@@ -12,11 +12,9 @@ import {
   ExecutionExpiredError,
   WaitForExecutionTimeoutError,
 } from '../../errors/execution'
-import { decodeIntentExecutorCall } from '../../modules/intent-executor'
 import type { IntentExecutorLegCall } from './executor-operation'
 
 export interface IntentExecutionContext {
-  readonly accountAddress: (chain: EvmChainReference) => Address
   readonly executor: Address
   readonly rpc: IntentExecutionPort
   readonly client?: OrchestratorV2Port
@@ -32,7 +30,10 @@ export interface IntentExecutionContext {
 }
 
 export interface SignedIntentExecution {
+  readonly account: Address
   readonly chainId: number
+  readonly intentId: bigint
+  readonly expires?: bigint
   readonly call: IntentExecutorLegCall
 }
 
@@ -66,10 +67,17 @@ export async function submitIntentExecution(
       'Submitting executions is not available in production yet. Relay the signed `call` yourself, or create the SDK with `useDevContracts: true`.',
     )
   }
-  const { call, ...execution } = submittableExecution(context, signed)
-  const rpc = context.rpc.forChain(execution.chain)
+  const { account, intentId, expires, call } = signed
+  const chain = toEvmChainReference(signed.chainId)
+  const rpc = context.rpc.forChain(chain)
   const { number: fromBlock } = await rpc.getHead('latest')
-  const submitted = { ...execution, fromBlock }
+  const submitted: SubmittedIntentExecution = {
+    account,
+    chain,
+    intentId,
+    fromBlock,
+    ...(expires === undefined ? {} : { expires }),
+  }
   try {
     await client.submitIntent({
       intentId: submitted.intentId,
@@ -88,11 +96,7 @@ export async function submitIntentExecution(
     if (outcome.status === 'executed') return submitted
     if (outcome.status === 'timeout') throw error
     const replacement = await replace()
-    const { chain, intentId } = submitted
-    if (
-      replacement.chainId !== chain.id ||
-      submittableExecution(context, replacement).intentId === intentId
-    ) {
+    if (replacement.chainId !== chain.id || replacement.intentId === intentId) {
       throw new UnsupportedAccountCapabilityError(
         `\`replace\` must prepare and sign a new execution on chain ${chain.id}.`,
         { chainId: chain.id },
@@ -127,49 +131,21 @@ export async function waitForIntentExecution(
   }
 }
 
-function submittableExecution(
-  context: Pick<IntentExecutionContext, 'accountAddress' | 'executor'>,
-  signed: SignedIntentExecution,
-): Omit<SubmittedIntentExecution, 'fromBlock'> & {
-  readonly call: IntentExecutorLegCall
-} {
-  const chain = toEvmChainReference(signed.chainId)
-  const account = context.accountAddress(chain)
-  const { to, data } = signed.call
-  const operation = decodeIntentExecutorCall(data)
-  if (
-    !operation ||
-    !isAddressEqual(operation.account, account) ||
-    !isAddressEqual(to, context.executor)
-  ) {
-    throw new UnsupportedAccountCapabilityError(
-      `Submit an unchanged \`signExecution\` result of this account (${account}) from the same SDK environment.`,
-      { chainId: chain.id },
-    )
-  }
-  return {
-    account,
-    chain,
-    intentId: operation.nonce,
-    call: { to, data },
-    ...(operation.expires === undefined ? {} : { expires: operation.expires }),
-  }
-}
-
 function isAmbiguous(error: unknown): boolean {
   if (error instanceof IntentSubmissionFailedError) return true
-  if (!(error instanceof Error)) return false
-  if (error.name === 'TimeoutError') return true
-  const cause = error.cause ?? error
+  const failure = error instanceof Error ? error : undefined
+  const cause = failure?.cause ?? failure
   return (
-    typeof cause === 'object' &&
-    'code' in cause &&
-    [
-      'ETIMEDOUT',
-      'UND_ERR_CONNECT_TIMEOUT',
-      'UND_ERR_HEADERS_TIMEOUT',
-      'UND_ERR_BODY_TIMEOUT',
-    ].includes(String(cause.code))
+    failure?.name === 'TimeoutError' ||
+    (typeof cause === 'object' &&
+      cause !== null &&
+      'code' in cause &&
+      [
+        'ETIMEDOUT',
+        'UND_ERR_CONNECT_TIMEOUT',
+        'UND_ERR_HEADERS_TIMEOUT',
+        'UND_ERR_BODY_TIMEOUT',
+      ].includes(String(cause.code)))
   )
 }
 
