@@ -16,12 +16,22 @@ const hasChangesets = "needs.release-mode.outputs.has-changesets == 'true'"
 const noChangesets = "needs.release-mode.outputs.has-changesets != 'true'"
 
 describe('SDK release workflow', () => {
+  it('keeps the v4 development package private', () => {
+    const manifest = JSON.parse(
+      readFileSync(resolve(root, 'src/package.json'), 'utf8'),
+    )
+    expect(manifest.private).toBe(true)
+    expect(manifest.version).toMatch(/^4\.0\.0-dev\.\d+$/)
+  })
+
   it('has one active snapshot publisher and no docs operations', () => {
     expect(workflow).toContain(
       'branches:\n      - main\n      - release\n      - v1',
     )
     expect(workflow).not.toContain('      - solana\n')
     expect(workflow).not.toContain('refs/heads/solana')
+    expect(workflow).not.toContain('      - v4\n')
+    expect(workflow).not.toContain('refs/heads/v4')
     expect(workflow).not.toContain('docs-repo')
     expect(workflow).not.toContain('generate:reference')
     expect(workflow).not.toContain('SDK_REFERENCE_DOCS_')

@@ -1,6 +1,7 @@
 {
   "name": "@rhinestone/sdk",
-  "version": "3.4.1",
+  "version": "4.0.0-dev.0",
+  "private": true,
   "description": "Smart wallets and multichain transactions for your application",
   "author": {
     "name": "Rhinestone",
@@ -86,9 +87,6 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/rhinestonewtf/sdk.git"
-  },
-  "publishConfig": {
-    "access": "public"
   },
   "dependencies": {
     "@noble/curves": "^1.9.1",
