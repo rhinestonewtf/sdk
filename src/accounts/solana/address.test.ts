@@ -7,7 +7,6 @@ import {
   createProgramAddress,
   createSolanaSwigId,
   findProgramAddress,
-  isManagedSwigNamespace,
   locateReservedSwig,
   locateSwig,
   locateSwigById,
@@ -19,11 +18,6 @@ const EVM_ACCOUNT = '0x29b406a587dd2a8ba87b9431262ee4fe732f5f0b' as Address
 const textEncoder = new TextEncoder()
 
 describe('offline Swig address derivation', () => {
-  test('recognizes only managed namespaces', () => {
-    expect(isManagedSwigNamespace('dev-v1')).toBe(true)
-    expect(isManagedSwigNamespace('prod-v1')).toBe(true)
-    expect(isManagedSwigNamespace('unknown')).toBe(false)
-  })
   test.each([
     {
       namespace: 'dev-v1',

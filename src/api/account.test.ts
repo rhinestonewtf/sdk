@@ -149,6 +149,7 @@ describe('managed Solana account construction', () => {
       { type: 'passkey', account: owner },
       { type: 'passkey', account: { ...passkey, type: 'local' } },
       { type: 'passkey', account: { ...passkey, id: '' } },
+      { type: 'passkey', account: { ...passkey, publicKey: '0x04' } },
       {
         type: 'passkey',
         account: { ...passkey, publicKey: `0x${'11'.repeat(63)}` },
@@ -256,17 +257,24 @@ describe('managed Solana account construction', () => {
       })
     })
 
-    test('derives the passkey owner reservation', async () => {
-      const passkey = { ...signingPasskey().account, publicKey: P256_GENERATOR }
-      const account = await devSdk().createAccount({
-        solana: { owner: { type: 'passkey', account: passkey } },
-      })
+    test.each([
+      ['uncompressed', P256_GENERATOR],
+      ['raw', `0x${P256_GENERATOR.slice(4)}`],
+      ['compressed', `0x03${P256_GENERATOR.slice(4, 68)}`],
+    ] as const)(
+      'derives the same reservation for a %s P-256 key',
+      async (_format, publicKey) => {
+        const passkey = { ...signingPasskey().account, publicKey }
+        const account = await devSdk().createAccount({
+          solana: { owner: { type: 'passkey', account: passkey } },
+        })
 
-      expect(account.getAddress('solana')).toBe(SWIG_RESERVATIONS.r1.wallet)
-      expect(account.config.solana).toMatchObject({
-        swig: SWIG_RESERVATIONS.r1.swig,
-      })
-    })
+        expect(account.getAddress('solana')).toBe(SWIG_RESERVATIONS.r1.wallet)
+        expect(account.config.solana).toMatchObject({
+          swig: SWIG_RESERVATIONS.r1.swig,
+        })
+      },
+    )
 
     test.each([
       [
@@ -474,13 +482,17 @@ describe('managed Solana account construction', () => {
       ['development', 'dev-v1'],
       ['production', 'prod-v1'],
     ])(
-      'refuses the wallet of the Swig an EVM receiver pairs with in %s',
+      'accepts the paired Swig state account but rejects its wallet in %s',
       async (environment, namespace) => {
         const paired = locateSwig(asSwigNamespace(namespace), guardian.address)
-        const refusal = devSdk().createAccount({
-          evm: { address: guardian.address },
-          solana: { owner: ecdsaOwner, swig: paired.wallet },
-        })
+        const create = (swig: typeof paired.swig) =>
+          devSdk().createAccount({
+            evm: { address: guardian.address },
+            solana: { owner: ecdsaOwner, swig },
+          })
+        const account = await create(paired.swig)
+        expect(account.getAddress('solana')).toBe(paired.wallet)
+        const refusal = create(paired.wallet)
         await expect(refusal).rejects.toBeInstanceOf(InvalidAccountConfigError)
         await expect(refusal).rejects.toThrow(
           `paired with ${guardian.address} in ${environment}: configure its state account, ${paired.swig}, instead`,
@@ -565,7 +577,7 @@ describe('managed Solana account construction', () => {
 })
 
 describe('account config compatibility snapshot', () => {
-  test('retains account-config keys, nested aliasing, and auth exposure', async () => {
+  test('freezes the account config but retains nested owner and provider references', async () => {
     const sdk = new RhinestoneSDK({
       auth: { mode: 'apiKey' as const, apiKey: 'offline' },
     })
@@ -580,15 +592,8 @@ describe('account config compatibility snapshot', () => {
     const input: EvmAccountConfig = { account: provider, owners }
     const account = await sdk.createAccount({ evm: input })
 
-    // Account-config keys survive by value.
-    expect(account.config.evm.account).toEqual(provider)
-    expect(account.config.evm.owners).toEqual(owners)
-
-    // Shallow copy: nested references are aliased, so later method calls (which
-    // re-read the live config) observe post-construction mutations to them.
     expect(account.config.evm.owners).toBe(owners)
     expect(account.config.evm.account).toBe(provider)
-
     expect(Object.isFrozen(account.config)).toBe(true)
   })
 

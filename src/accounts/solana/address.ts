@@ -158,15 +158,6 @@ const MANAGED_SWIG_NAMESPACES = {
   production: 'prod-v1',
 } as const
 
-type ManagedSwigNamespace =
-  (typeof MANAGED_SWIG_NAMESPACES)[keyof typeof MANAGED_SWIG_NAMESPACES]
-
-function isManagedSwigNamespace(value: unknown): value is ManagedSwigNamespace {
-  return Object.values(MANAGED_SWIG_NAMESPACES).includes(
-    value as ManagedSwigNamespace,
-  )
-}
-
 function swigId(namespace: SwigNamespace, evmAccount: Address): Uint8Array {
   if (!isAddress(evmAccount, { strict: false })) {
     throw new TypeError(`Invalid EVM account address: ${evmAccount}`)
@@ -296,13 +287,7 @@ function createSolanaSwigId(): {
   return { id: bytesToHex(id), swig: location.swig, wallet: location.wallet }
 }
 
-export type {
-  ManagedSwigNamespace,
-  ProgramAddress,
-  SwigIdLocation,
-  SwigLocation,
-  SwigNamespace,
-}
+export type { ProgramAddress, SwigIdLocation, SwigLocation, SwigNamespace }
 export {
   MANAGED_SWIG_NAMESPACES,
   SWIG_PROGRAM_ADDRESS,
@@ -310,7 +295,6 @@ export {
   createProgramAddress,
   createSolanaSwigId,
   findProgramAddress,
-  isManagedSwigNamespace,
   locateReservedSwig,
   locateSwig,
   locateSwigById,
