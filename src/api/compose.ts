@@ -33,11 +33,11 @@ import {
   prepareIntentExecutorOperation,
   signIntentExecutorOperation,
 } from '../execution/operation'
+import { submitIntentExecution } from '../execution/submission'
 import {
-  type IntentExecutionContext,
-  submitIntentExecution,
+  type ExecutionTrackingContext,
   waitForIntentExecution,
-} from '../execution/submission'
+} from '../execution/tracking'
 import { getIntentExecutorModule } from '../modules/intent-executor'
 import {
   readInstalledModules,
@@ -163,7 +163,6 @@ import { createSession, validateSession } from './queries/session'
 export type {
   AccountComposition,
   AccountWorkflows,
-  ClockPort,
   CoreComposition,
   CoreCompositionFactory,
   CoreDependencies,
@@ -391,6 +390,7 @@ function createAccountComposition<CompatibilityConfig>(
       ),
     submitExecution: (context, signed, replace) =>
       submitIntentExecution(
+        dependencies.orchestratorV2,
         executionTrackingContext(context, dependencies),
         signed,
         replace,
@@ -1239,13 +1239,10 @@ function executionContext<CompatibilityConfig>(
 function executionTrackingContext<CompatibilityConfig>(
   { account }: AccountInvocationContext<CompatibilityConfig>,
   dependencies: CoreDependencies,
-): IntentExecutionContext {
+): ExecutionTrackingContext {
   return {
     executor: getIntentExecutorModule(account.sessions.environment).address,
     rpc: dependencies.intentExecutions,
-    ...(dependencies.orchestratorV2
-      ? { client: dependencies.orchestratorV2 }
-      : {}),
     clock: dependencies.clock,
   }
 }

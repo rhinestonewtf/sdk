@@ -543,9 +543,11 @@ records the latest block and posts the call to orchestrator-v2 as a single EVM
 leg. Only development has an orchestrator-v2 host; production is refused before
 any request.
 
-Waiting scans `IntentExecuted(account, nonce)` from the executor through the
-SDK's RPC provider, in 1000-block ranges from the recorded block to the latest
-head. The event has no indexed fields, so logs are decoded and matched on
+`execution/submission.ts` owns submission and replacement. Recovery and
+`waitForExecution` share `trackExecution` in `execution/tracking.ts`. It reads
+`IntentExecuted(account, nonce)` through the RPC provider in 1000-block ranges
+from the recorded block to the latest head. The event has no indexed fields,
+so logs are decoded and matched on
 emitter, account and nonce. Success is reported from the latest head. Expiry is
 reported only once the finalized head's timestamp is past the signed expiry and
 a complete scan from the recorded block through the latest head found no

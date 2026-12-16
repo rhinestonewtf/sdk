@@ -76,14 +76,11 @@ invented destination execution. These deterministic tests do not prove
 live ACROSS liquidity or settlement; testnet acceptance must verify ACROSS itself
 in both directions against the exact candidate SDK, not fallback success.
 
-Sponsored execution submission and tracking run through the public account
-API in `src/api/execution.test.ts`, against a fake chain on `test/fakes/rpc.ts`
-and `test/fakes/orchestrator-v2.ts`, which intercepts `fetch` for the
-development host. They pin the finality rule: success is reported from the
-latest head, expiry only once the finalized head is past it after a complete
-scan (final and safe to re-sign), and a timeout otherwise, also when only the
-latest head is past expiry. Polling uses the real clock, so the two-poll cases
-take about a second each.
+`src/execution/tracking.test.ts` exercises log windows, reorgs, finality and
+deadlines with a fake clock and RPC reads. `src/execution/submission.test.ts`
+uses the same fakes to verify when a failed submission can be replaced.
+`src/api/execution.test.ts` covers account handles, request bodies, log
+decoding and public errors through the HTTP and RPC adapters.
 
 The pure-core gate requires 95% statements, lines, and functions and 90%
 branches. Contract-only files are excluded. The architecture check rejects

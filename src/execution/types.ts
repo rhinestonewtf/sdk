@@ -1,7 +1,7 @@
 import type { Address, Chain, Hash, Hex } from 'viem'
 import type { CalldataInput, ChainSessionConfig } from '../config/account'
 import type { PreparedIntentExecutorOperation } from './operation'
-import type { SubmittedIntentExecution } from './submission'
+import type { SubmittedIntentExecution } from './tracking'
 
 /** Sponsored calls on one EVM chain. Omit `grant` to use the configured owners. */
 export interface ExecutionInput {

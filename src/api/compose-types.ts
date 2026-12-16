@@ -29,10 +29,8 @@ import type {
   IntentExecutorOperationInput,
   PreparedIntentExecutorOperation,
 } from '../execution/operation'
-import type {
-  SignedIntentExecution,
-  SubmittedIntentExecution,
-} from '../execution/submission'
+import type { SignedIntentExecution } from '../execution/submission'
+import type { ClockPort, SubmittedIntentExecution } from '../execution/tracking'
 import type { SessionValidation } from '../modules/validators/smart-sessions/refusals'
 import type {
   Session,
@@ -73,16 +71,6 @@ import type {
   UserOperationInput,
   UserOperationStatus,
 } from '../transactions/user-operations/types'
-
-export interface ClockPort {
-  readonly now: () => number
-  readonly sleep: (milliseconds: number) => Promise<void>
-  readonly timeout: <T>(
-    promise: Promise<T>,
-    milliseconds: number,
-    error: () => Error,
-  ) => Promise<T>
-}
 
 export interface CoreDependencies {
   readonly orchestrator: OrchestratorPort
