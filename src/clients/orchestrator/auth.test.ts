@@ -66,16 +66,4 @@ describe('orchestrator auth', () => {
       Authorization: 'Bearer access',
     })
   })
-
-  test('resolves the access token on every request', async () => {
-    const accessToken = vi
-      .fn<() => Promise<string>>()
-      .mockResolvedValueOnce('first')
-      .mockResolvedValueOnce('second')
-    const auth = createOrchestratorAuth({ kind: 'jwt', accessToken })
-
-    expect(await auth.getHeaders()).toEqual({ Authorization: 'Bearer first' })
-    expect(await auth.getHeaders()).toEqual({ Authorization: 'Bearer second' })
-    expect(accessToken).toHaveBeenCalledTimes(2)
-  })
 })

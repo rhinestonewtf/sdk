@@ -26,7 +26,8 @@ import type {
   ResolvedSessionSignerSet,
   Session,
 } from '../../modules/validators/smart-sessions/types'
-import { originChainId } from './origin-chain'
+import { originChainId } from '../../signing/intent-plans/origin-chain'
+import { readSessionEnabled } from '../../signing/intent-plans/session'
 import type { IntentInput, IntentWorkflowContext } from './types'
 
 export interface PreparedIntentSessions {
@@ -38,29 +39,6 @@ export interface PreparedIntentSessions {
   readonly destinationBurn?: Call
   /** Resolved chains whose grants narrow the quoted routes. */
   readonly routingChainIds: readonly number[]
-}
-
-export async function readSessionEnabled(
-  checkpoints: IntentWorkflowContext['checkpoints'],
-  runtime: AccountRuntime,
-  chain: EvmChainReference,
-  permissionId: Hex,
-): Promise<boolean> {
-  const id = `intent-session:${chain.id}:${permissionId}`
-  const facts = await checkpoints.read({
-    kind: 'session-enabled',
-    id,
-    chain,
-    account: runtime.identity.address,
-    permissionId,
-  })
-  const state = facts.find(
-    (fact) => fact.kind === 'session-enabled' && fact.id === id,
-  )
-  if (state?.kind !== 'session-enabled') {
-    throw new Error(`Session state for chain ${chain.id} is missing`)
-  }
-  return state.enabled
 }
 
 export async function prepareIntentSessions<CompatibilityConfig>(input: {

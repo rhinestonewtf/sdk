@@ -3,7 +3,7 @@ import { describe, expect, test, vi } from 'vitest'
 import { eip712Request, quote } from '../../../test/utils/caucasus'
 import type { AccountRuntime } from '../../accounts/adapter'
 import { toEvmChainReference } from '../../chains/caip2'
-import { RateLimitedError } from '../../clients/orchestrator/errors'
+import { RateLimitedError } from '../../clients/http/errors'
 import type {
   IntentOperationGroup,
   IntentRefund,

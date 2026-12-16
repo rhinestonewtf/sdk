@@ -1,5 +1,3 @@
-import { type ErrorEnvelope, parseErrorEnvelope } from './errors'
-
 export type FetchPort = (
   input: string | URL | Request,
   init?: RequestInit,
@@ -50,28 +48,4 @@ export async function fetchOrchestratorJson(input: {
     }
   }
   return body
-}
-
-export function toOrchestratorError(response: OrchestratorErrorResponse) {
-  const body = (
-    response.body && typeof response.body === 'object' ? response.body : {}
-  ) as {
-    code?: string
-    message?: string
-    traceId?: string
-    details?: unknown
-  }
-  const envelope = {
-    code: body.code ?? 'INTERNAL_ERROR',
-    message:
-      body.message ??
-      `Orchestrator request failed with status ${response.status}`,
-    traceId: response.traceId ?? body.traceId ?? '',
-    details: body.details,
-  }
-  return parseErrorEnvelope(
-    envelope as ErrorEnvelope,
-    response.status,
-    response.retryAfter,
-  )
 }

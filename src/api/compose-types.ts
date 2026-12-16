@@ -24,6 +24,15 @@ import type {
   AccountInvocationContext,
   ResolvedSdkConfig,
 } from '../config/resolved'
+import type {
+  IntentExecutorLegCall,
+  IntentExecutorOperationInput,
+  PreparedIntentExecutorOperation,
+} from '../execution/operation'
+import type {
+  SignedIntentExecution,
+  SubmittedIntentExecution,
+} from '../execution/submission'
 import type { SessionValidation } from '../modules/validators/smart-sessions/refusals'
 import type {
   Session,
@@ -37,15 +46,6 @@ import type {
   SignerInvocationPort,
   SigningTranscript,
 } from '../signing/types'
-import type {
-  SignedIntentExecution,
-  SubmittedIntentExecution,
-} from '../transactions/intents/execution'
-import type {
-  IntentExecutorLegCall,
-  IntentExecutorOperationInput,
-  PreparedIntentExecutorOperation,
-} from '../transactions/intents/executor-operation'
 import type {
   PreparedSolanaIntent,
   SignedSolanaIntent,

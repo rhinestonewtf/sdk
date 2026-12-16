@@ -1,18 +1,18 @@
 import type { Address, Hash } from 'viem'
-import { toEvmChainReference } from '../../chains/caip2'
-import type { EvmChainReference } from '../../chains/types'
-import { IntentSubmissionFailedError } from '../../clients/orchestrator-v2/errors'
-import type { OrchestratorV2Port } from '../../clients/orchestrator-v2/port'
+import { toEvmChainReference } from '../chains/caip2'
+import type { EvmChainReference } from '../chains/types'
+import { IntentSubmissionFailedError } from '../clients/orchestrator-v2/errors'
+import type { OrchestratorV2Port } from '../clients/orchestrator-v2/port'
 import type {
   IntentExecutionPort,
   IntentExecutionReadPort,
-} from '../../clients/rpc/port'
-import { UnsupportedAccountCapabilityError } from '../../errors/capability'
+} from '../clients/rpc/port'
+import { UnsupportedAccountCapabilityError } from '../errors/capability'
 import {
   ExecutionExpiredError,
   WaitForExecutionTimeoutError,
-} from '../../errors/execution'
-import type { IntentExecutorLegCall } from './executor-operation'
+} from '../errors/execution'
+import type { IntentExecutorLegCall } from './operation'
 
 export interface IntentExecutionContext {
   readonly executor: Address

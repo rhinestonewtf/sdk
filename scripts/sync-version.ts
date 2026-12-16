@@ -25,6 +25,6 @@ export function syncVersion(packageJsonPath: string, clientPath: string): void {
 if (import.meta.main) {
   syncVersion(
     resolve(import.meta.dir, '../src/package.json'),
-    resolve(import.meta.dir, '../src/clients/orchestrator/client.ts'),
+    resolve(import.meta.dir, '../src/clients/http/version.ts'),
   )
 }

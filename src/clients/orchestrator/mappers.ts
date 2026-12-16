@@ -4,7 +4,7 @@ import {
   formatCaip2,
   parseCaip2,
 } from '../../chains/caip2'
-import { ValidationError } from './errors'
+import { ValidationError } from '../http/errors'
 import type {
   BridgeFill,
   Cost,

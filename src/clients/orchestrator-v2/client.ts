@@ -1,14 +1,11 @@
 import type { ResolvedSdkConfig } from '../../config/resolved'
-import {
-  createOrchestratorAuth,
-  type OrchestratorAuthPort,
-} from '../orchestrator/auth'
-import { SDK_VERSION } from '../orchestrator/client'
+import { createHttpAuth, type HttpAuthPort } from '../http/auth'
 import {
   type FetchPort,
   fetchOrchestratorJson,
   resolveOrchestratorUrl,
-} from '../orchestrator/fetch'
+} from '../http/fetch'
+import { SDK_VERSION } from '../http/version'
 import { parseOrchestratorV2Error } from './errors'
 import type { OrchestratorV2Port } from './port'
 import { fromWireIntentResponse, toWireIntentRequest } from './wire'
@@ -21,7 +18,7 @@ export const ORCHESTRATOR_V2_URLS: Readonly<
 
 export interface OrchestratorV2ClientOptions {
   readonly url: string
-  readonly auth: Pick<OrchestratorAuthPort, 'getHeaders'>
+  readonly auth: HttpAuthPort
   readonly headers?: Readonly<Record<string, string>>
   readonly fetch?: FetchPort
 }
@@ -63,7 +60,7 @@ export function createConfiguredOrchestratorV2Client(
   if (!url) return undefined
   return createOrchestratorV2Client({
     url,
-    auth: createOrchestratorAuth(config.auth),
+    auth: createHttpAuth(config.auth),
     headers: config.headers,
     ...(fetch ? { fetch } : {}),
   })

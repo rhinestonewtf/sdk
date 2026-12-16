@@ -23,12 +23,11 @@ graph TD
   Intents --> Accounts[accounts/<br/>Safe · Kernel · Nexus · Startale · HCA · EOA]
   Accounts --> Modules[modules/<br/>validators · Smart Sessions]
   Intents --> Orch[clients/orchestrator/]
-  Intents --> OrchV2[clients/orchestrator-v2/]
   UserOps --> Bundler[clients/bundler/ + paymaster/]
   Compose --> Rpc[clients/rpc/]
 
   Orch -->|HTTP| API[(Rhinestone Orchestrator API)]
-  OrchV2 -->|HTTP| APIV2[(Orchestrator v2)]
+  OrchV2[clients/orchestrator-v2/] -->|HTTP| APIV2[(Orchestrator v2)]
 ```
 
 ## Layering
@@ -539,10 +538,10 @@ sequenceDiagram
 
 Same-chain sponsored calls are signed locally without a quote:
 `prepareExecution` → `signExecution` → `submitExecution` → `waitForExecution`.
-Submission decodes the signed IntentExecutor call, refuses one that is not for
-this account and environment, records the latest block and posts the call to
-orchestrator-v2 as a single EVM leg. Only development has an orchestrator-v2
-host; production is refused before any request.
+Submission accepts only this account's unchanged `signExecution` result,
+records the latest block and posts the call to orchestrator-v2 as a single EVM
+leg. Only development has an orchestrator-v2 host; production is refused before
+any request.
 
 Waiting scans `IntentExecuted(account, nonce)` from the executor through the
 SDK's RPC provider, in 1000-block ranges from the recorded block to the latest

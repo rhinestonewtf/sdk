@@ -28,6 +28,16 @@ import type {
   ResolvedSdkConfig,
 } from '../config/resolved'
 import { UnsupportedAccountCapabilityError } from '../errors/capability'
+import {
+  type IntentExecutorOperationContext,
+  prepareIntentExecutorOperation,
+  signIntentExecutorOperation,
+} from '../execution/operation'
+import {
+  type IntentExecutionContext,
+  submitIntentExecution,
+  waitForIntentExecution,
+} from '../execution/submission'
 import { getIntentExecutorModule } from '../modules/intent-executor'
 import {
   readInstalledModules,
@@ -67,6 +77,7 @@ import {
   signNexusEip7702Init,
   signRequestedDelegations as signRequestedDelegationList,
 } from '../signing/eip7702'
+import { accountChainIdFromOrigins } from '../signing/intent-plans/origin-chain'
 import { createValidatorSigningTasks, signingTopology } from '../signing/plan'
 import {
   resolveSessionEnableChain,
@@ -81,17 +92,6 @@ import type {
   SigningCheckpointPort,
 } from '../signing/types'
 import { projectIntentAccount } from '../transactions/intents/account'
-import {
-  type IntentExecutionContext,
-  submitIntentExecution,
-  waitForIntentExecution,
-} from '../transactions/intents/execution'
-import {
-  type IntentExecutorOperationContext,
-  prepareIntentExecutorOperation,
-  signIntentExecutorOperation,
-} from '../transactions/intents/executor-operation'
-import { accountChainIdFromOrigins } from '../transactions/intents/origin-chain'
 import {
   buildIntentSigningInput,
   prepareIntent,

@@ -66,7 +66,7 @@ describe('package version synchronization', () => {
       readFileSync(join(root, 'src/package.json'), 'utf8'),
     )
     const source = readFileSync(
-      join(root, 'src/clients/orchestrator/client.ts'),
+      join(root, 'src/clients/http/version.ts'),
       'utf8',
     )
     expect(source.match(/^const SDK_VERSION = '([^']*)'$/m)?.[1]).toBe(version)

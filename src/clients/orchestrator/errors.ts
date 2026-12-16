@@ -1,39 +1,21 @@
 import { type Address, type Hex, isAddress } from 'viem'
 import { chainIdFromCaip2 } from '../../chains/caip2'
+import {
+  type BaseErrorParams,
+  ConflictError,
+  type ErrorCode,
+  type ErrorDetail,
+  ForbiddenError,
+  InternalServerError,
+  isOrchestratorError,
+  OrchestratorError,
+  RateLimitedError,
+  UnauthorizedError,
+  ValidationError,
+  type ValidationIssue,
+} from '../http/errors'
+import type { OrchestratorErrorResponse } from '../http/fetch'
 import type { SolanaAuthorityRolePermission } from './public'
-
-type ErrorCode =
-  | 'VALIDATION_ERROR'
-  | 'INSUFFICIENT_LIQUIDITY'
-  | 'NOT_FOUND'
-  | 'UNAUTHORIZED'
-  | 'FORBIDDEN'
-  | 'KEY_SCOPE_DENIED'
-  | 'CONFLICT'
-  | 'UNPROCESSABLE_CONTENT'
-  | 'TOO_MANY_REQUESTS'
-  | 'SETTLEMENT_QUOTE_ERROR'
-  | 'SETTLEMENT_EXECUTION_ERROR'
-  | 'SIMULATION_FAILED'
-  | 'EXTERNAL_SERVICE_TIMEOUT'
-  | 'RELAYER_MARKET_UNAVAILABLE'
-  | 'INTERNAL_ERROR'
-
-interface ValidationIssue {
-  message: string
-  context?: Record<string, unknown>
-}
-
-interface ErrorDetail {
-  message: string
-  context?: Record<string, unknown>
-}
-
-interface BaseErrorParams {
-  message: string
-  traceId?: string
-  statusCode?: number
-}
 
 type SimulationAction = 'claim' | 'fill'
 type SimulationRetryHint = 'RE_PREPARE' | 'RETRY_LATER'
@@ -110,28 +92,6 @@ interface SimulationFailureDetails {
   retryHint?: SimulationRetryHint
   revertedBy?: Address
   simulations?: SimulationFailureSimulation[]
-}
-
-class OrchestratorError extends Error {
-  readonly code: ErrorCode | 'UNKNOWN'
-  readonly traceId: string
-  readonly statusCode?: number
-
-  constructor(params: BaseErrorParams & { code?: ErrorCode | 'UNKNOWN' }) {
-    super(params.message)
-    this.code = params.code ?? 'UNKNOWN'
-    this.traceId = params.traceId ?? ''
-    this.statusCode = params.statusCode
-  }
-}
-
-class ValidationError extends OrchestratorError {
-  readonly issues: ValidationIssue[]
-
-  constructor(params: BaseErrorParams & { issues?: ValidationIssue[] }) {
-    super({ ...params, code: 'VALIDATION_ERROR' })
-    this.issues = params.issues ?? []
-  }
 }
 
 /**
@@ -251,18 +211,6 @@ class NotFoundError extends OrchestratorError {
   }
 }
 
-class UnauthorizedError extends OrchestratorError {
-  constructor(params: BaseErrorParams) {
-    super({ ...params, code: 'UNAUTHORIZED' })
-  }
-}
-
-class ForbiddenError extends OrchestratorError {
-  constructor(params: BaseErrorParams & { code?: ErrorCode }) {
-    super({ ...params, code: params.code ?? 'FORBIDDEN' })
-  }
-}
-
 /**
  * Thrown when an API key's scope denies the request.
  *
@@ -286,15 +234,6 @@ class KeyScopeDeniedError extends ForbiddenError {
     this.scope = params.scope
     this.required = params.required
     this.actual = params.actual
-  }
-}
-
-class ConflictError extends OrchestratorError {
-  readonly details: ErrorDetail[]
-
-  constructor(params: BaseErrorParams & { details?: ErrorDetail[] }) {
-    super({ ...params, code: 'CONFLICT' })
-    this.details = params.details ?? []
   }
 }
 
@@ -418,15 +357,6 @@ class InsufficientSponsorBalanceError extends UnprocessableContentError {
   }
 }
 
-class RateLimitedError extends OrchestratorError {
-  readonly retryAfter?: string
-
-  constructor(params: BaseErrorParams & { retryAfter?: string }) {
-    super({ ...params, code: 'TOO_MANY_REQUESTS' })
-    this.retryAfter = params.retryAfter
-  }
-}
-
 class SettlementQuoteError extends OrchestratorError {
   constructor(params: BaseErrorParams) {
     super({ ...params, code: 'SETTLEMENT_QUOTE_ERROR' })
@@ -475,12 +405,6 @@ class ExternalServiceTimeoutError extends OrchestratorError {
 class RelayerMarketUnavailableError extends OrchestratorError {
   constructor(params: BaseErrorParams) {
     super({ ...params, code: 'RELAYER_MARKET_UNAVAILABLE' })
-  }
-}
-
-class InternalServerError extends OrchestratorError {
-  constructor(params: BaseErrorParams) {
-    super({ ...params, code: 'INTERNAL_ERROR' })
   }
 }
 
@@ -882,18 +806,6 @@ function parseErrorEnvelope(
   }
 }
 
-function isOrchestratorError(error: unknown): error is OrchestratorError {
-  return error instanceof OrchestratorError
-}
-
-function isRateLimited(error: unknown): error is RateLimitedError {
-  return error instanceof RateLimitedError
-}
-
-function isValidationError(error: unknown): error is ValidationError {
-  return error instanceof ValidationError
-}
-
 function isSolanaAccountNotCreated(
   error: unknown,
 ): error is SolanaAccountNotCreatedError {
@@ -911,12 +823,6 @@ function isSolanaAccountAlreadyCreated(
   error: unknown,
 ): error is SolanaAccountAlreadyCreatedError {
   return error instanceof SolanaAccountAlreadyCreatedError
-}
-
-function isAuthError(
-  error: unknown,
-): error is UnauthorizedError | ForbiddenError {
-  return error instanceof UnauthorizedError || error instanceof ForbiddenError
 }
 
 function isSimulationFailed(error: unknown): error is SimulationFailedError {
@@ -1021,9 +927,31 @@ function isConnectionError(error: unknown): boolean {
   return false
 }
 
+function toOrchestratorError(response: OrchestratorErrorResponse) {
+  const body = (
+    response.body && typeof response.body === 'object' ? response.body : {}
+  ) as {
+    code?: string
+    message?: string
+    traceId?: string
+    details?: unknown
+  }
+  const envelope = {
+    code: body.code ?? 'INTERNAL_ERROR',
+    message:
+      body.message ??
+      `Orchestrator request failed with status ${response.status}`,
+    traceId: response.traceId ?? body.traceId ?? '',
+    details: body.details,
+  }
+  return parseErrorEnvelope(
+    envelope as ErrorEnvelope,
+    response.status,
+    response.retryAfter,
+  )
+}
+
 export type {
-  ErrorCode,
-  ErrorDetail,
   ErrorEnvelope,
   SimulationAction,
   SimulationCall,
@@ -1034,25 +962,19 @@ export type {
   SimulationRetryHint,
   SolanaAuthorityChangeRefusalReason,
   SponsorLimitKey,
-  ValidationIssue,
 }
 export {
   parseErrorEnvelope,
-  isOrchestratorError,
+  toOrchestratorError,
   isRetryable,
   isConnectionError,
-  isAuthError,
-  isValidationError,
   isSolanaAccountNotCreated,
   isSolanaAccountAlreadyCreated,
   isSolanaAuthorityChangeRefused,
-  isRateLimited,
   isSimulationFailed,
   isSponsorLimitExceeded,
   isInsufficientSponsorBalance,
   isSponsorError,
-  OrchestratorError,
-  ValidationError,
   SolanaAccountNotCreatedError,
   SolanaAccountAlreadyCreatedError,
   SolanaAuthorityChangeRefusedError,
@@ -1060,16 +982,11 @@ export {
   SponsorLimitExceededError,
   InsufficientSponsorBalanceError,
   NotFoundError,
-  UnauthorizedError,
-  ForbiddenError,
   KeyScopeDeniedError,
-  ConflictError,
   UnprocessableContentError,
-  RateLimitedError,
   SettlementQuoteError,
   SettlementExecutionError,
   SimulationFailedError,
   ExternalServiceTimeoutError,
   RelayerMarketUnavailableError,
-  InternalServerError,
 }

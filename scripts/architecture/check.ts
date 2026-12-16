@@ -36,7 +36,16 @@ const publishedBarrels = new Set([
   'src/solana/index.ts',
 ])
 
-const workflowLayers = new Set(['intents', 'user-operations'])
+const workflowLayers = new Set(['execution', 'intents', 'user-operations'])
+const orchestratorV2Paths = [
+  'src/execution/',
+  'src/clients/orchestrator-v2/',
+  'src/clients/http/',
+]
+const orchestratorV1Paths = [
+  'src/clients/orchestrator/',
+  'src/transactions/intents/',
+]
 // Config modules allowed a type-only edge to the orchestrator public types: the
 // public config surface plus the input/resolved mirrors that carry the same
 // values through resolution.
@@ -195,6 +204,16 @@ function edgeViolation(
   }
 
   if (
+    orchestratorV2Paths.some((path) => edge.from.startsWith(path)) &&
+    orchestratorV1Paths.some((path) => edge.to.startsWith(path))
+  ) {
+    return fail(
+      'orchestrator-v2-isolation',
+      'the orchestrator-v2 path must not depend on the v1 orchestrator client or intent workflow',
+    )
+  }
+
+  if (
     fromLayer === 'actions' &&
     toLayer === 'api' &&
     !(
@@ -270,6 +289,7 @@ function edgeViolation(
       'calls',
       'clients',
       'config',
+      'execution',
       'intents',
       'modules',
       'signing',
@@ -281,6 +301,7 @@ function edgeViolation(
       'api',
       'clients',
       'config',
+      'execution',
       'intents',
       'modules',
       'signing',
@@ -290,6 +311,7 @@ function edgeViolation(
       'actions',
       'api',
       'clients',
+      'execution',
       'intents',
       'signing',
       'user-operations',
@@ -298,6 +320,7 @@ function edgeViolation(
       'accounts',
       'api',
       'config',
+      'execution',
       'intents',
       'signing',
       'user-operations',
@@ -306,15 +329,23 @@ function edgeViolation(
       'api',
       'clients',
       'config',
+      'execution',
       'intents',
       'signing',
       'user-operations',
     ]),
-    signing: new Set(['api', 'config', 'intents', 'user-operations']),
-    intents: new Set(['api', 'config', 'user-operations']),
-    'user-operations': new Set(['api', 'config', 'intents']),
-    actions: new Set(['intents', 'signing', 'user-operations']),
-    clients: new Set(['api', 'intents', 'user-operations']),
+    signing: new Set([
+      'api',
+      'config',
+      'execution',
+      'intents',
+      'user-operations',
+    ]),
+    execution: new Set(['api', 'config', 'intents', 'user-operations']),
+    intents: new Set(['api', 'config', 'execution', 'user-operations']),
+    'user-operations': new Set(['api', 'config', 'execution', 'intents']),
+    actions: new Set(['execution', 'intents', 'signing', 'user-operations']),
+    clients: new Set(['api', 'execution', 'intents', 'user-operations']),
   }
 
   // The published `PreparedTransactionData`/`PreparedUserOperationData` expose
@@ -326,7 +357,8 @@ function edgeViolation(
   const publicInputTypeEdge =
     (edge.typeOnly &&
       edge.to === 'src/config/account.ts' &&
-      (edge.from === 'src/transactions/intents/types.ts' ||
+      (edge.from === 'src/execution/types.ts' ||
+        edge.from === 'src/transactions/intents/types.ts' ||
         edge.from === 'src/transactions/user-operations/types.ts')) ||
     // The public `Transaction` options (`appFees`, `settlementLayers`,
     // `auxiliaryFunds`) and the JWT auth `getIntentExtensionToken` parameter

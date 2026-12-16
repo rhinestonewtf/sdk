@@ -6,8 +6,10 @@ import {
   pad,
   type TypedDataDefinition,
 } from 'viem'
+import type { AccountRuntime } from '../../accounts/adapter'
 import type { AccountSignatureEnvelope } from '../../accounts/types'
 import { getChainById } from '../../chains/catalog'
+import type { EvmChainReference } from '../../chains/types'
 import { getValidatorCapabilities } from '../../modules/validators/capabilities'
 import { defineValidator } from '../../modules/validators/definition'
 import type { Permit2ClaimMessage } from '../../modules/validators/policies/claim/permit2'
@@ -33,32 +35,27 @@ import type {
   ValidatorContributionCodec,
 } from '../../modules/validators/types'
 import { webauthnStatelessCodecContext } from '../../modules/validators/webauthn'
-import type { SigningContext } from '../../signing/context'
-import { getAccountSignatureEnvelope } from '../../signing/context'
-import type { IntentSigningPlanCreationInput } from '../../signing/intent-plans/types'
-import {
-  createValidatorSigningTasks,
-  signingTopology,
-} from '../../signing/plan'
-import { createSignerInvocationPort } from '../../signing/signers/registry'
-import type { ExternalSignerRegistry } from '../../signing/signers/types'
+import type { SigningContext } from '../context'
+import { getAccountSignatureEnvelope } from '../context'
+import { createValidatorSigningTasks, signingTopology } from '../plan'
+import { createSignerInvocationPort } from '../signers/registry'
+import type { ExternalSignerRegistry } from '../signers/types'
 import type {
   ArtifactAssemblyPlan,
   SignatureUsage,
   SignerInvocationPort,
+  SigningCheckpointPort,
   SigningPayloadRegistry,
   SigningTaskTemplate,
-} from '../../signing/types'
+} from '../types'
 import { signatureSpansMultipleChains } from './origin-chain'
-import type { PreparedIntent } from './types'
-
-type SessionAuthorizations = Pick<
-  PreparedIntent,
-  'signing' | 'resolvedSessions' | 'sessionEnvironment'
->
+import type {
+  IntentAuthorizations,
+  IntentSigningPlanCreationInput,
+} from './types'
 
 export function createIntentSessionSignerInvoker(
-  prepared: Pick<PreparedIntent, 'resolvedSessions'>,
+  prepared: Pick<IntentAuthorizations, 'resolvedSessions'>,
   fallback: SignerInvocationPort,
 ): SignerInvocationPort {
   const signers: Record<string, ExternalSignerRegistry[string]> = {}
@@ -94,7 +91,7 @@ export function createIntentSessionSignerInvoker(
 }
 
 export function buildSessionIntentPlanInput(
-  prepared: SessionAuthorizations,
+  prepared: IntentAuthorizations,
   context: SigningContext,
 ): IntentSigningPlanCreationInput {
   const payloads: Record<Hex, SigningPayloadRegistry[Hex]> = {}
@@ -130,10 +127,6 @@ export function buildSessionIntentPlanInput(
       })
       continue
     }
-    // A smart session is enabled per chain and its signature carries that
-    // session's identity, so one signature cannot stand for legs on other
-    // chains. Refuse while preparing rather than sign a bundle whose later legs
-    // cannot execute.
     if (signatureSpansMultipleChains(request.payload.typedData)) {
       throw new Error(
         'Cannot sign a chain-agnostic intent payload with a smart session: a session is enabled per chain, so the signature would validate only on the leg it was resolved against',
@@ -170,6 +163,29 @@ export function buildSessionIntentPlanInput(
     )
   }
   return { intent: prepared.signing, stages, payloads }
+}
+
+export async function readSessionEnabled(
+  checkpoints: SigningCheckpointPort,
+  runtime: AccountRuntime,
+  chain: EvmChainReference,
+  permissionId: Hex,
+): Promise<boolean> {
+  const id = `intent-session:${chain.id}:${permissionId}`
+  const facts = await checkpoints.read({
+    kind: 'session-enabled',
+    id,
+    chain,
+    account: runtime.identity.address,
+    permissionId,
+  })
+  const state = facts.find(
+    (fact) => fact.kind === 'session-enabled' && fact.id === id,
+  )
+  if (state?.kind !== 'session-enabled') {
+    throw new Error(`Session state for chain ${chain.id} is missing`)
+  }
+  return state.enabled
 }
 
 function buildSessionStage(input: {
@@ -566,7 +582,7 @@ function claimPolicyData(
 }
 
 function requireSession(
-  prepared: SessionAuthorizations,
+  prepared: IntentAuthorizations,
   chainId: number,
 ): ResolvedSessionSignerSet {
   const session = prepared.resolvedSessions?.[chainId]
@@ -576,7 +592,7 @@ function requireSession(
 }
 
 function requireSessionEnvironment(
-  prepared: SessionAuthorizations,
+  prepared: IntentAuthorizations,
 ): 'production' | 'development' {
   if (!prepared.sessionEnvironment) {
     throw new Error('Prepared Smart Session environment is missing')
