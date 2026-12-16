@@ -14,18 +14,22 @@ graph TD
 
   Compose --> Intents[transactions/intents/]
   Compose --> UserOps[transactions/user-operations/]
+  Compose --> Execution[execution/]
   Compose --> Direct[api/direct-signing.ts]
 
   Intents --> Signing[signing/]
   UserOps --> Signing
+  Execution --> Signing
   Direct --> Signing
 
   Intents --> Accounts[accounts/<br/>Safe · Kernel · Nexus · Startale · HCA · EOA]
   Accounts --> Modules[modules/<br/>validators · Smart Sessions]
   Intents --> Orch[clients/orchestrator/]
-  Intents --> OrchV2[clients/orchestrator-v2/]
+  Execution --> OrchV2[clients/orchestrator-v2/]
   UserOps --> Bundler[clients/bundler/ + paymaster/]
   Compose --> Rpc[clients/rpc/]
+  Orch --> Http[clients/http/]
+  OrchV2 --> Http
 
   Orch -->|HTTP| API[(Rhinestone Orchestrator API)]
   OrchV2 -->|HTTP| APIV2[(Orchestrator v2)]
@@ -52,16 +56,26 @@ enforced by `scripts/architecture/check.ts`:
   Signer, ENS, WebAuthn, multi-factor, K1, social recovery), including the Smart
   Sessions subsystem (`modules/validators/smart-sessions/`).
 - **`signing/`** — the signing pipeline: signing plans, signer invocation,
-  protocol codecs (ERC-6492/7739), and intent-plan assembly.
+  protocol codecs (ERC-6492/7739), and intent-plan assembly, including the
+  authorization signing (`intent-plans/authorizations.ts`,
+  `intent-plans/session.ts`) the intent and execution workflows share.
 - **`transactions/`** — an organizational namespace, not a shared protocol. The
   `intents/` and `user-operations/` workflows keep their own request models,
   preparation, submission, and status; they share account materialization, call
   resolution, signing, chain data, and narrow client ports through the
   subsystems above.
-- **`clients/`** — ports and adapters for the orchestrator, RPC, bundler, and
-  paymaster. Domain and workflow code imports only the stable `port.ts`,
-  `types.ts`, `errors.ts`, and `public.ts` boundaries; concrete clients are
-  injected at `api/compose.ts`.
+- **`execution/`** — the orchestrator-v2 execution path, a workflow beside
+  `intents/` and `user-operations/`. `operation.ts` builds and signs the
+  IntentExecutor operation: typed data, intent ID, expiry, and the owner and
+  sudo-session authority checks. `submission.ts` submits it to orchestrator-v2
+  and tracks it onchain. `account.ts` binds the handles to one account
+  instance, and `types.ts` holds their public types; `api/account.ts` only
+  declares the methods.
+- **`clients/`** — ports and adapters for the orchestrator, orchestrator-v2,
+  RPC, bundler, and paymaster. `clients/http/` holds the fetch, auth, base
+  errors, and SDK version both orchestrator clients share. Domain and workflow
+  code imports only the stable `port.ts`, `types.ts`, `errors.ts`, and
+  `public.ts` boundaries; concrete clients are injected at `api/compose.ts`.
 - **`hypercore/`** — the Hyperliquid half of a HyperCore transaction.
   `resolve.ts` turns the declarative `hyperCore.openPerp` / `hyperCore.closePerp`
   on a transaction into the concrete action the orchestrator quotes against;
@@ -79,6 +93,13 @@ enforced by `scripts/architecture/check.ts`:
   published subpath surfaces. `actions/` are standalone builders; the rest are
   compatibility barrels re-exporting owning symbols, except `jwt-server/`, a
   separate server-side bounded context with an optional `jose` peer.
+
+The orchestrator-v2 path (`execution/`, `clients/orchestrator-v2/`,
+`clients/http/`) must not import `clients/orchestrator/` or
+`transactions/intents/` (`orchestrator-v2-isolation`), so the v1 code can be
+deleted without touching it. Its remaining transitive v1 dependency is
+type-only: `config/`, `hypercore/types.ts` and `signing/intent-plans/types.ts`
+import types from `clients/orchestrator/public.ts`.
 
 ## Authentication boundary
 
@@ -537,8 +558,9 @@ sequenceDiagram
 
 ### Sponsored execution path
 
-Same-chain sponsored calls are signed locally without a quote:
-`prepareExecution` → `signExecution` → `submitExecution` → `waitForExecution`.
+Same-chain sponsored calls are signed locally without a quote, in
+`execution/`: `prepareExecution` → `signExecution` → `submitExecution` →
+`waitForExecution`.
 Submission decodes the signed IntentExecutor call, refuses one that is not for
 this account and environment, records the latest block and posts the call to
 orchestrator-v2 as a single EVM leg. Only development has an orchestrator-v2
