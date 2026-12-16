@@ -41,49 +41,6 @@ function leafChainIds(typedData: TypedDataDefinition): number[] {
 }
 
 /**
- * The chain an origin payload is signed for.
- *
- * Throws rather than yielding `NaN` for a payload that names no chain at all:
- * the value flows into signer and session resolution, and on this path a
- * failure lands after the user has already approved the intent.
- */
-export function originChainId(typedData: TypedDataDefinition): number {
-  const fromDomain = domainChainId(typedData)
-  if (fromDomain !== undefined) {
-    const chainId = readChainId(fromDomain)
-    if (chainId === undefined) {
-      throw new Error(
-        `Intent origin payload has an unreadable domain chainId: ${String(fromDomain)}`,
-      )
-    }
-    return chainId
-  }
-
-  const [fromLeaf] = leafChainIds(typedData)
-  if (fromLeaf !== undefined) return fromLeaf
-
-  throw new Error(
-    `Intent origin payload "${String(typedData.primaryType)}" names no chain: it carries neither a domain chainId nor a ChainOps leaf to read one from`,
-  )
-}
-
-/**
- * The chain whose account runtime signs an intent, read off the last origin
- * payload as the callers here have always done.
- *
- * A `MultiChainOps` quote carries exactly one origin entry however many legs it
- * covers, so first and last are the same payload and the choice only matters
- * for the per-leg shape.
- */
-export function accountChainIdFromOrigins(
-  origins: readonly TypedDataDefinition[],
-): number {
-  const last = origins.at(-1)
-  if (!last) throw new Error('Intent quote has no origin payloads')
-  return originChainId(last)
-}
-
-/**
  * True when one signature over this payload has to validate on more than one
  * chain.
  *

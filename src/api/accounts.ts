@@ -276,12 +276,9 @@ export function attachAccount<const C extends RhinestoneAccountConfig>(
         owner: managedSolanaOwner,
         walletAddress: managedSolanaSwig.address,
         swigAddress: managedSolanaSwig.swigAccount,
-        environment: sdk.composition.config.environment,
-        endpoint: sdk.composition.config.orchestratorUrl,
         ...(evmReceiver ? { evmRecipient: evmReceiver } : {}),
       },
       captured,
-      sdk.composition,
     ) as RhinestoneAccount<C>
   }
 

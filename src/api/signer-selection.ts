@@ -8,6 +8,10 @@ import {
   ecdsaSignerId,
   webauthnSignerId,
 } from '../modules/validators/signer-id'
+import type {
+  Session,
+  SessionEnableData,
+} from '../modules/validators/smart-sessions/types'
 import { SOCIAL_RECOVERY_VALIDATOR_ADDRESS } from '../modules/validators/social-recovery'
 import type {
   AtomicValidatorDefinition,
@@ -15,9 +19,21 @@ import type {
   ValidatorOwner,
 } from '../modules/validators/types'
 import type { OwnerSignerSelection } from '../signing/types'
-import type { IntentSessionSelection } from '../transactions/intents/types'
 
 type PublicOwnerSelection = Extract<SignerSet, { type: 'owner' }>
+
+export interface IntentSessionSelection {
+  readonly kind: 'smart-session'
+  readonly byChain: Readonly<
+    Record<
+      number,
+      {
+        readonly session: Session
+        readonly enableData?: SessionEnableData
+      }
+    >
+  >
+}
 
 export type AdaptedSignerSelection =
   | OwnerSignerSelection

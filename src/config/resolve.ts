@@ -108,9 +108,6 @@ function resolveAuth(input: SdkConstructionInput): ResolvedAuth {
   return {
     kind: 'jwt',
     accessToken: auth.accessToken,
-    ...(auth.getIntentExtensionToken
-      ? { getIntentExtensionToken: auth.getIntentExtensionToken }
-      : {}),
   }
 }
 

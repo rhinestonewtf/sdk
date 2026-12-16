@@ -65,27 +65,6 @@ export type IntentSigningRequest =
       readonly reuse?: IntentSignatureReuse
       readonly exposedForIndependentSigning: boolean
     }
-  | {
-      readonly kind: 'eip7702'
-      readonly index: number
-      readonly purpose: SigningRequestPurpose
-      /** The chain whose nonce and delegation this authorisation names. */
-      readonly chainId: number
-      readonly contract: Address
-    }
-  | {
-      readonly kind: 'personalSign'
-      readonly index: number
-      readonly purpose: SigningRequestPurpose
-      /** Sign these exact characters. */
-      readonly message: string
-    }
-  | {
-      readonly kind: 'unsupported'
-      readonly index: number
-      readonly purpose: SigningRequestPurpose
-      readonly payloadKind: string
-    }
 
 export interface IntentArtifactRequirement {
   readonly id: string
@@ -120,13 +99,6 @@ export function eip712Requests(
     (request): request is Extract<IntentSigningRequest, { kind: 'eip712' }> =>
       request.kind === 'eip712',
   )
-}
-
-export interface IndependentSigningProjection {
-  readonly planKind: 'intent-independent'
-  readonly sourceIntentId: Hex
-  readonly exposedArtifactIds: readonly string[]
-  readonly selectedSignerIds: readonly string[]
 }
 
 export interface IntentSigningStageInput {

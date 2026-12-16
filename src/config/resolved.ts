@@ -1,6 +1,5 @@
 import type { Account, Address } from 'viem'
 import type { AccountDefinition, AccountInitData } from '../accounts/types'
-import type { SerializedIntentInput } from '../clients/orchestrator/public'
 import type { HyperliquidConfig } from '../hypercore/market'
 import type { ConfiguredModule } from '../modules/types'
 import type { ResolvedValidatorDefinition } from '../modules/validators/types'
@@ -12,9 +11,6 @@ export type ResolvedAuth =
   | {
       readonly kind: 'jwt'
       readonly accessToken: string | (() => Promise<string>)
-      readonly getIntentExtensionToken?: (
-        intentInput: SerializedIntentInput,
-      ) => Promise<string>
     }
 
 export type ResolvedProvider =

@@ -1,13 +1,12 @@
 import { formatCaip2 } from '../../chains/caip2'
 import type { ResolvedSdkConfig } from '../../config/resolved'
+import { createHttpAuth, type HttpAuthPort } from '../http/auth'
 import {
   type FetchPort,
   fetchOrchestratorJson,
   resolveOrchestratorUrl,
 } from '../http/fetch'
 import { SDK_VERSION } from '../http/version'
-import type { OrchestratorAuthPort } from './auth'
-import { createOrchestratorAuth } from './auth'
 import { ChainCatalog, parseChains } from './chain-catalog'
 import { toOrchestratorError } from './errors'
 import {
@@ -21,8 +20,6 @@ import {
   mapSplitResultFromWire,
 } from './mappers'
 import type { OrchestratorPort } from './port'
-import { assertSponsorshipApproval } from './sponsorship-approval'
-import type { OrchestratorQuoteContext } from './types'
 import type { WireChainsResponse } from './wire'
 
 const API_VERSION = '2026-09.caucasus'
@@ -31,7 +28,7 @@ const CHAIN_CATALOG_TTL_MS = 10 * 60 * 1000
 
 export interface OrchestratorClientOptions {
   readonly url: string
-  readonly auth: OrchestratorAuthPort
+  readonly auth: HttpAuthPort
   readonly headers?: Readonly<Record<string, string>>
   readonly fetch?: FetchPort
 }
@@ -44,14 +41,8 @@ export function createOrchestratorClient(
     readonly path: string
     readonly method?: 'GET' | 'POST'
     readonly body?: unknown
-    readonly quoteContext?: OrchestratorQuoteContext
   }): Promise<unknown> => {
-    const authHeaders = input.quoteContext
-      ? await options.auth.getQuoteHeaders(
-          input.quoteContext.intentInput,
-          input.quoteContext.sponsored,
-        )
-      : await options.auth.getHeaders()
+    const authHeaders = await options.auth.getHeaders()
     return fetchOrchestratorJson({
       fetch: fetchPort,
       url: resolveOrchestratorUrl(options.url, input.path),
@@ -78,24 +69,14 @@ export function createOrchestratorClient(
     | undefined
 
   return {
-    createQuote: async (input, context) => {
-      // One body object: the approval is checked against exactly the bytes
-      // that are sent, before the integrator is asked for a grant.
-      const body = mapIntentRequestToWire(input)
-      if (context && options.auth.requestsIntentExtension(context.sponsored)) {
-        assertSponsorshipApproval(body, context.intentInput)
-      }
-      return mapQuoteResponseFromWire(
+    createQuote: async (input) =>
+      mapQuoteResponseFromWire(
         await request({
           path: 'quotes',
           method: 'POST',
-          body,
-          ...(context ? { quoteContext: context } : {}),
+          body: mapIntentRequestToWire(input),
         }),
-      )
-    },
-    // Never carries the intent extension: the grant was presented with the
-    // quote and is single-use, so the submission bills from the quoted fees.
+      ),
     submitIntent: async (input) =>
       mapIntentSubmissionFromWire(
         input.intentId,
@@ -175,7 +156,7 @@ export function createConfiguredOrchestratorClient(
 ): OrchestratorPort {
   return createOrchestratorClient({
     url: config.orchestratorUrl,
-    auth: createOrchestratorAuth(config.auth),
+    auth: createHttpAuth(config.auth),
     headers: config.headers,
     ...(fetch ? { fetch } : {}),
   })

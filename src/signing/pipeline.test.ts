@@ -11,11 +11,8 @@ import type { AccountDefinition } from '../accounts/types'
 import { getQuorumSignableHash } from '../modules/validators/quorum'
 import type { SigningContext } from './context'
 import {
-  type AuthorizationListPlanInput,
-  createAuthorizationListPlan,
   createNexusEip7702InitPlan,
   createNexusEip7702InitTypedData,
-  signAuthorizationList,
   signNexusEip7702Init,
 } from './eip7702'
 import { assembleMessageStage, signAccountMessage } from './message'
@@ -846,7 +843,7 @@ describe('direct rewritten signing pipelines', () => {
     ).toEqual([factor])
   })
 
-  test('signs Nexus init and ordered EIP-7702 authorizations as structured data', async () => {
+  test('signs Nexus init as structured data', async () => {
     expect(
       createNexusEip7702InitPlan({
         typedData,
@@ -863,53 +860,6 @@ describe('direct rewritten signing pipelines', () => {
     })
     expect(init.signature).toBe(rawSignature)
     expect(init.transcript.stages[0]?.stage.tasks[0]?.chain).toBeUndefined()
-
-    const authorization = {
-      address: account,
-      chainId: 1,
-      nonce: 0,
-      r: `0x${'66'.repeat(32)}` as Hex,
-      s: `0x${'77'.repeat(32)}` as Hex,
-      yParity: 0 as const,
-    }
-    const invoke = vi.fn(async () => ({
-      kind: 'signed-authorization' as const,
-      authorization,
-    }))
-    const planInput: AuthorizationListPlanInput = {
-      account,
-      contract: validator,
-      chains: [
-        chain,
-        chain,
-        {
-          kind: 'non-evm' as const,
-          namespace: 'solana',
-          reference: 'devnet',
-          caip2: 'solana:devnet' as const,
-        },
-      ],
-      signer: { id: 'wallet', kind: 'wallet-authorization' as const },
-      nonceByChain: { 1: 0 },
-    }
-    expect(createAuthorizationListPlan(planInput).plan.stages).toHaveLength(1)
-    expect(() =>
-      createAuthorizationListPlan({ ...planInput, nonceByChain: {} }),
-    ).toThrow('nonce')
-    const result = await signAuthorizationList({
-      planInput,
-      signerInvoker: {
-        has: () => true,
-        invoke: async () => invoke(),
-      },
-      checkpoints: {
-        read: async (checkpoint) => [
-          { kind: 'delegation-code', id: checkpoint.id, code: '0x' },
-        ],
-      },
-    })
-    expect(result.authorizations).toEqual([authorization])
-    expect(invoke).toHaveBeenCalledTimes(1)
   })
 
   test('rejects direct signing results that are not ECDSA signatures', async () => {
@@ -937,49 +887,5 @@ describe('direct rewritten signing pipelines', () => {
         message: 'Direct signing task did not return an ECDSA signature',
       },
     })
-  })
-
-  test('collects only signed authorizations from the authorization list', async () => {
-    const result = await signAuthorizationList({
-      planInput: {
-        account,
-        contract: validator,
-        chains: [chain],
-        signer: { id: 'wallet', kind: 'wallet-authorization' },
-        nonceByChain: { 1: 0 },
-      },
-      signerInvoker: signerInvoker(),
-      checkpoints: {
-        read: async (checkpoint) => [
-          { kind: 'delegation-code', id: checkpoint.id, code: '0x' },
-        ],
-      },
-    })
-    expect(result.authorizations).toEqual([])
-  })
-
-  test('skips authorization tasks for chains already delegated', async () => {
-    const invoke = vi.fn()
-    const result = await signAuthorizationList({
-      planInput: {
-        account,
-        contract: validator,
-        chains: [chain],
-        signer: { id: 'wallet', kind: 'wallet-authorization' },
-        nonceByChain: { 1: 0 },
-      },
-      signerInvoker: { has: () => false, invoke },
-      checkpoints: {
-        read: async (checkpoint) => [
-          {
-            kind: 'delegation-code',
-            id: checkpoint.id,
-            code: `0xef0100${validator.slice(2)}`,
-          },
-        ],
-      },
-    })
-    expect(result.authorizations).toEqual([])
-    expect(invoke).not.toHaveBeenCalled()
   })
 })

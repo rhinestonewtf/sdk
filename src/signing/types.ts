@@ -39,11 +39,9 @@ export type SigningPlanKind =
   | 'account-message'
   | 'account-typed-data'
   | 'intent-full'
-  | 'intent-independent'
   | 'user-operation'
   | 'session-enable'
   | 'nexus-eip7702-init'
-  | 'eip7702-authorization-list'
 
 export type SigningPayloadKind =
   | 'message'

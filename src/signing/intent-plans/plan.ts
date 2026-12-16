@@ -6,11 +6,7 @@ import type {
   SigningTranscript,
 } from '../types'
 import { assembleIntentStage } from './assemble'
-import {
-  eip712Requests,
-  type IndependentSigningProjection,
-  type IntentSigningPlanCreationInput,
-} from './types'
+import { eip712Requests, type IntentSigningPlanCreationInput } from './types'
 
 export function createIntentSigningPlan(
   input: IntentSigningPlanCreationInput,
@@ -65,77 +61,6 @@ export function createIntentSigningPlan(
   assertPreparedMode(input)
   assertIntentRoutes(input, plan)
   return plan
-}
-
-export function projectIndependentSigning(
-  plan: SigningPlan,
-  signerIds: readonly string[],
-  ownerIds?: readonly string[],
-): {
-  readonly plan: SigningPlan
-  readonly projection: IndependentSigningProjection
-} {
-  if (plan.kind !== 'intent-full') {
-    throw new Error('Independent signing requires a full intent plan')
-  }
-  const selected = new Set(signerIds)
-  const selectedOwners = ownerIds ? new Set(ownerIds) : undefined
-  if (selected.size !== signerIds.length) {
-    throw new Error('Independent signer selection contains duplicates')
-  }
-  for (const signerId of selected) {
-    if (!plan.effectiveSelection.signerIds.includes(signerId)) {
-      throw new Error(`Independent signer ${signerId} is not in the plan`)
-    }
-  }
-  const stages = plan.stages.map((stage) => {
-    const taskTemplates = stage.taskTemplates.filter(
-      (task) =>
-        selected.has(task.signer.id) &&
-        (!selectedOwners ||
-          [...selectedOwners].some((ownerId) => task.id.includes(ownerId))),
-    )
-    const taskIds = new Set(taskTemplates.map(({ id }) => id))
-    return {
-      ...stage,
-      priorOutputs: [],
-      taskTemplates,
-      schedule: stage.schedule
-        .map((batch) => ({
-          ...batch,
-          taskIds: batch.taskIds.filter((taskId) => taskIds.has(taskId)),
-        }))
-        .filter(({ taskIds: ids }) => ids.length > 0),
-      artifacts: [],
-    }
-  })
-  const projected: SigningPlan = {
-    ...plan,
-    kind: 'intent-independent',
-    effectiveSelection: {
-      ...plan.effectiveSelection,
-      signerIds: plan.effectiveSelection.signerIds.filter((id) =>
-        selected.has(id),
-      ),
-    },
-    stages,
-    publicOutputs: stages.flatMap((stage) =>
-      stage.taskTemplates.map((task) => ({
-        id: `${task.id}-contribution`,
-        source: { kind: 'task-result' as const, taskId: task.id },
-        exposedForIndependentSigning: true,
-      })),
-    ),
-  }
-  return {
-    plan: projected,
-    projection: {
-      planKind: 'intent-independent',
-      sourceIntentId: plan.payload.id,
-      exposedArtifactIds: projected.publicOutputs.map(({ id }) => id),
-      selectedSignerIds: [...signerIds],
-    },
-  }
 }
 
 function assertIntentRoutes(
