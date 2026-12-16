@@ -10,48 +10,48 @@ import {
   stringToHex,
   type TypedDataDefinition,
 } from 'viem'
-import type { AccountRuntime, AccountRuntimePort } from '../../accounts/adapter'
-import type { Call } from '../../calls/types'
-import type { EvmChainReference } from '../../chains/types'
-import { UnsupportedAccountCapabilityError } from '../../errors/capability'
+import type { AccountRuntime, AccountRuntimePort } from '../accounts/adapter'
+import type { Call } from '../calls/types'
+import type { EvmChainReference } from '../chains/types'
+import { UnsupportedAccountCapabilityError } from '../errors/capability'
 import {
   CallValueNotSupportedError,
   InvalidOperationExpiryError,
-} from '../../errors/execution'
+} from '../errors/execution'
 import {
   encodeIntentExecutorCall,
   getIntentExecutorModule,
   getSingleChainOpsTypedData,
   type IntentExecutorOperation,
   supportsSignedExpiry,
-} from '../../modules/intent-executor'
-import type { ResolvedModule } from '../../modules/types'
-import { defineValidator } from '../../modules/validators/definition'
-import { resolveValidator } from '../../modules/validators/resolve'
+} from '../modules/intent-executor'
+import type { ResolvedModule } from '../modules/types'
+import { defineValidator } from '../modules/validators/definition'
+import { resolveValidator } from '../modules/validators/resolve'
 import {
   getPermissionIdFromData,
   getSessionData,
-} from '../../modules/validators/smart-sessions/digest'
-import { SUDO_POLICY_ADDRESS } from '../../modules/validators/smart-sessions/policies/addresses'
+} from '../modules/validators/smart-sessions/digest'
+import { SUDO_POLICY_ADDRESS } from '../modules/validators/smart-sessions/policies/addresses'
 import {
   SMART_SESSIONS_FALLBACK_TARGET_FLAG,
   SMART_SESSIONS_FALLBACK_TARGET_SELECTOR_FLAG,
-} from '../../modules/validators/smart-sessions/resolve'
+} from '../modules/validators/smart-sessions/resolve'
 import type {
   ResolvedSessionSignerSet,
   Session,
-} from '../../modules/validators/smart-sessions/types'
+} from '../modules/validators/smart-sessions/types'
 import {
   intentSigningTopology,
   signIntentAuthorizations,
-} from '../../signing/intent-plans/authorizations'
-import { readSessionEnabled } from '../../signing/intent-plans/session'
-import type { IntentSigningInput } from '../../signing/intent-plans/types'
+} from '../signing/intent-plans/authorizations'
+import { readSessionEnabled } from '../signing/intent-plans/session'
+import type { IntentSigningInput } from '../signing/intent-plans/types'
 import type {
   SignerInvocationPort,
   SigningCheckpointPort,
-} from '../../signing/types'
-import type { IntentSessionSelection } from './types'
+} from '../signing/types'
+import type { IntentSessionSelection } from '../transactions/intents/types'
 
 type Environment = 'production' | 'development'
 

@@ -6,6 +6,7 @@ const coreDirectories = [
   'calls',
   'chains',
   'config',
+  'execution',
   'modules',
   'signing',
   'transactions',

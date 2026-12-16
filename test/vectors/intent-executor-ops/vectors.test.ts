@@ -12,15 +12,15 @@ import { getChainById } from '../../../src/chains/catalog'
 import { createStaticAccountRuntime } from '../../../src/config/account-runtime'
 import { resolveConfig } from '../../../src/config/resolve'
 import {
+  createIntentId,
+  intentExecutorLegCall,
+  prepareIntentExecutorOperation,
+} from '../../../src/execution/operation'
+import {
   encodeIntentExecutorCall,
   getSingleChainOpsTypedData,
 } from '../../../src/modules/intent-executor'
 import { toSession } from '../../../src/modules/validators/smart-sessions/resolve'
-import {
-  createIntentId,
-  intentExecutorLegCall,
-  prepareIntentExecutorOperation,
-} from '../../../src/transactions/intents/executor-operation'
 import vectors from './vectors.json'
 
 type Environment = keyof typeof vectors.environments

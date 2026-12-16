@@ -91,6 +91,8 @@ import {
   MismatchedOwnerSignaturesError,
   QuoteNotInPreparedTransactionError,
 } from '../errors/execution'
+import type { PreparedIntentExecutorOperation } from '../execution/operation'
+import type { SubmittedIntentExecution } from '../execution/submission'
 import { resolveHyperCoreAction } from '../hypercore/resolve'
 import type { HyperCoreOptions } from '../hypercore/types'
 import {
@@ -117,8 +119,6 @@ import {
   projectPreparedBinding,
   restorePreparedBinding,
 } from '../transactions/intents/compatibility'
-import type { SubmittedIntentExecution } from '../transactions/intents/execution'
-import type { PreparedIntentExecutorOperation } from '../transactions/intents/executor-operation'
 import { normalizeIntentQuote } from '../transactions/intents/normalize'
 import { assertSupportedSigningRequests } from '../transactions/intents/prepare'
 import { sameSessionRequest } from '../transactions/intents/session-quote'
