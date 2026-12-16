@@ -127,10 +127,6 @@ export function buildSessionIntentPlanInput(
       })
       continue
     }
-    // A smart session is enabled per chain and its signature carries that
-    // session's identity, so one signature cannot stand for legs on other
-    // chains. Refuse while preparing rather than sign a bundle whose later legs
-    // cannot execute.
     if (signatureSpansMultipleChains(request.payload.typedData)) {
       throw new Error(
         'Cannot sign a chain-agnostic intent payload with a smart session: a session is enabled per chain, so the signature would validate only on the leg it was resolved against',

@@ -87,9 +87,8 @@ take about a second each.
 
 The pure-core gate requires 95% statements, lines, and functions and 90%
 branches. Contract-only files are excluded. The architecture check rejects
-forbidden layer edges, concrete-client imports, published-barrel imports,
-cycles, and imports of the v1 orchestrator client or intent workflow from the
-orchestrator-v2 path.
+forbidden layer edges, concrete-client imports, published-barrel imports, and
+cycles.
 
 ## Reference examples
 

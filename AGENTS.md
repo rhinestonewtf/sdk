@@ -37,8 +37,8 @@ Docs: https://docs.rhinestone.dev/smart-wallet
 - `/src/modules` - Module planning and validators, including Smart Sessions
 - `/src/signing` - The signing pipeline (plans, signers, protocols, intent plans)
 - `/src/transactions` - Intent and UserOperation workflows (`intents/`, `user-operations/`)
-- `/src/execution` - Sponsored IntentExecutor executions on orchestrator-v2: prepare, sign, submit, and track
-- `/src/clients` - Ports and adapters for the orchestrator, orchestrator-v2, RPC, bundler, and paymaster; shared HTTP plumbing in `http/`
+- `/src/execution` - Orchestrator-v2 executions
+- `/src/clients` - Ports and adapters for the orchestrator, RPC, bundler, and paymaster
 - `/src/actions` - Atomic account actions (ECDSA, passkeys, smart-sessions)
 - `/src/hypercore` - HyperCore order builders and Hyperliquid market reads (`@rhinestone/sdk/hypercore`)
 - `/src/solana`, `/src/evm` - VM-specific published barrels (`@rhinestone/sdk/solana`, `@rhinestone/sdk/evm`)

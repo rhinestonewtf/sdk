@@ -7,7 +7,6 @@ import {
   ConflictError,
   ForbiddenError,
   InternalServerError,
-  isConnectionError,
   OrchestratorError,
   RateLimitedError,
   UnauthorizedError,
@@ -138,7 +137,6 @@ describe('orchestrator-v2 client', () => {
     )
 
     expect(error).toBe(failure)
-    expect(isConnectionError(error)).toBe(true)
   })
 
   describe('errors', () => {

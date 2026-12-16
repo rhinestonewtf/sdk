@@ -136,10 +136,6 @@ export function buildIntentPlanInput(
 ): IntentSigningPlanCreationInput {
   const payloads: Record<Hex, SigningPayloadRegistry[Hex]> = {}
   const stages: IntentSigningStageInput[] = []
-  // A chain-agnostic origin is deliberately excluded: every leaf here is hashed
-  // with its own chain id, so it would be bound to the leg the payload happens
-  // to name. Routing it down the plain branch instead reaches the one refusal
-  // in `resolveAccountTypedDataSigning`.
   const signable = prepared.signing.requests.filter(
     (request): request is Extract<IntentSigningRequest, { kind: 'eip712' }> =>
       request.kind === 'eip712' && !request.reuse,
