@@ -1,10 +1,6 @@
 import type { TypedDataDefinition } from 'viem'
 import { describe, expect, test } from 'vitest'
-import {
-  accountChainIdFromOrigins,
-  originChainId,
-  signatureSpansMultipleChains,
-} from './origin-chain'
+import { signatureSpansMultipleChains } from './origin-chain'
 
 const verifyingContract = '0x0000000000000000000000000000000000000001' as const
 
@@ -51,64 +47,8 @@ function withDomainChainId(chainId: unknown): TypedDataDefinition {
 }
 
 describe('origin payload chain', () => {
-  test('reads the domain chainId of a per-leg payload', () => {
-    expect(originChainId(singleChainOps)).toBe(8453)
-  })
-
-  test('reads a domain chainId that arrives unnormalized', () => {
-    // `normalizeIntentTypedData` widens uints to bigint, but a caller building
-    // its own SignData hands over whatever the wire gave it.
-    expect(originChainId(withDomainChainId('10'))).toBe(10)
-    expect(originChainId(withDomainChainId(42161n))).toBe(42161)
-  })
-
-  test('reads the first ChainOps leaf when the domain names no chain', () => {
-    expect(originChainId(multiChainOps)).toBe(42161)
-  })
-
-  test.each([
-    ['not a number', 'abc'],
-    ['an object', { id: 1 }],
-    ['NaN itself', Number.NaN],
-  ])('refuses a domain chainId that is %s', (_label, chainId) => {
-    expect(() => originChainId(withDomainChainId(chainId))).toThrow(
-      /unreadable domain chainId/u,
-    )
-  })
-
-  test.each([
-    ['no ops at all', { account: verifyingContract }],
-    ['ops that are not an array', { ops: 'MultiChainOps' }],
-    ['an empty ops array', { ops: [] }],
-    ['a null leaf', { ops: [null] }],
-    ['a leaf with no chainId', { ops: [{ nonce: 1n }] }],
-    ['a leaf whose chainId is unreadable', { ops: [{ chainId: 'abc' }] }],
-  ])('names the payload rather than yielding NaN for %s', (_label, message) => {
-    expect(() => originChainId(withMessage(message))).toThrow(/names no chain/u)
-  })
-
-  test('names the payload when it carries no message', () => {
-    expect(() => originChainId(withMessage(undefined))).toThrow(
-      /names no chain/u,
-    )
-  })
-
-  test('resolves the account chain from a multi-leg quote', () => {
-    // A MultiChainOps quote carries ONE origin entry for a bundle of several
-    // legs, so the account chain has to come out of the leaves too — reading
-    // the domain here produced `Invalid chain id: NaN` and failed the intent
-    // after the user had approved it.
-    expect(accountChainIdFromOrigins([multiChainOps])).toBe(42161)
-    expect(accountChainIdFromOrigins([singleChainOps])).toBe(8453)
-  })
-
-  test('takes the last origin of a per-leg quote', () => {
-    expect(
-      accountChainIdFromOrigins([singleChainOps, withDomainChainId(10)]),
-    ).toBe(10)
-  })
-
   test('recognises how many chains one signature has to reach', () => {
+    expect(signatureSpansMultipleChains(withDomainChainId(null))).toBe(false)
     expect(signatureSpansMultipleChains(multiChainOps)).toBe(true)
     expect(signatureSpansMultipleChains(singleChainOps)).toBe(false)
     expect(
@@ -139,8 +79,6 @@ describe('origin payload chain', () => {
     expect(
       signatureSpansMultipleChains(withMessage({ ops: [{ chainId: 1n }] })),
     ).toBe(false)
-    // A payload naming no chain at all reaches nothing, and `originChainId`
-    // refuses it separately — this must not report a span it cannot support.
     expect(signatureSpansMultipleChains(withMessage({ ops: [] }))).toBe(false)
     expect(signatureSpansMultipleChains(withMessage({ ops: 'nope' }))).toBe(
       false,
@@ -148,14 +86,10 @@ describe('origin payload chain', () => {
     // An unreadable leaf drops out rather than counting as its own chain.
     expect(
       signatureSpansMultipleChains(
-        withMessage({ ops: [{ chainId: 1n }, { chainId: null }] }),
+        withMessage({
+          ops: [{ chainId: 1n }, { chainId: null }, { chainId: 'bad' }],
+        }),
       ),
     ).toBe(false)
-  })
-
-  test('rejects a quote with no origin payloads', () => {
-    expect(() => accountChainIdFromOrigins([])).toThrow(
-      'Intent quote has no origin payloads',
-    )
   })
 })

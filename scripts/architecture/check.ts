@@ -248,16 +248,9 @@ function edgeViolation(
     toLayer === 'clients' &&
     fromLayer !== 'clients' &&
     fromLayer !== 'api' &&
-    // `sponsorship-approval.ts` joins the stable set: it is the SDK's own
-    // versioned sponsorship approval contract, pure functions over the request
-    // body rather than any transport.
-    ![
-      'port.ts',
-      'types.ts',
-      'errors.ts',
-      'public.ts',
-      'sponsorship-approval.ts',
-    ].includes(clientFile(edge.to) ?? '') &&
+    !['port.ts', 'types.ts', 'errors.ts', 'public.ts'].includes(
+      clientFile(edge.to) ?? '',
+    ) &&
     !(
       edge.to === 'src/clients/rpc/compatibility.ts' &&
       (edge.from === 'src/actions/runtime.ts' ||

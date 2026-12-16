@@ -1,5 +1,5 @@
 import fc from 'fast-check'
-import { encodePacked, size, zeroHash } from 'viem'
+import { encodePacked, zeroHash } from 'viem'
 import { base } from 'viem/chains'
 import { describe, expect, test, vi } from 'vitest'
 import { accountA } from '../../../../test/consts'
@@ -10,7 +10,6 @@ import {
   toCrossChainPermissionInput,
 } from './cross-chain-permits'
 import { getSessionData } from './digest'
-import { buildSmartSessionMockSignature } from './mock-signature'
 import { TIME_FRAME_POLICY_ADDRESS } from './policies/addresses'
 import {
   DEFAULT_POLICY_ADDRESSES,
@@ -52,33 +51,6 @@ describe('Smart Sessions core', () => {
     })
   })
 
-  test('encodes all three mock signature paths consistently', () => {
-    const session = toSession({
-      chain: base,
-      owners: { type: 'ecdsa', accounts: [accountA] },
-    })
-    const enable = buildSmartSessionMockSignature({
-      session,
-      environment: 'production',
-      shape: 'enable',
-    })
-    const use = buildSmartSessionMockSignature({
-      session,
-      environment: 'production',
-      shape: 'use',
-    })
-    const erc1271 = buildSmartSessionMockSignature({
-      session,
-      environment: 'production',
-      shape: 'erc1271',
-    })
-    expect(enable.slice(42, 44)).toBe('01')
-    expect(use.slice(42, 44)).toBe('00')
-    expect(erc1271.slice(42, 44)).toBe('00')
-    expect(size(enable)).toBeGreaterThan(size(use))
-    expect(size(erc1271)).toBeGreaterThan(size(use))
-  })
-
   test('encodes the no-allocator disable call vector deterministically', () => {
     const session = toSession({
       chain: base,
@@ -103,7 +75,7 @@ describe('Smart Sessions core', () => {
     expect(first.data.slice(0, 10)).toBe('0x60e637cc')
   })
 
-  test('encodes session enable calls and default mock inputs', () => {
+  test('encodes session enable calls', () => {
     const session = toSession({
       chain: base,
       owners: { type: 'ecdsa', accounts: [accountA] },
@@ -119,12 +91,6 @@ describe('Smart Sessions core', () => {
       environment: 'development',
     })
     expect(call.data.slice(0, 10)).toBe('0xa45edb84')
-    expect(
-      buildSmartSessionMockSignature({
-        session,
-        environment: 'development',
-      }),
-    ).toMatch(/^0x[\da-f]+$/i)
   })
 
   test('cross-chain input round-trips at whole-second precision', () => {

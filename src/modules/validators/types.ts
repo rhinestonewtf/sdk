@@ -222,9 +222,7 @@ export interface ValidatorCapabilities {
   readonly payloadKinds: readonly ValidatorPayloadKind[]
   readonly signatureModes: readonly string[]
   readonly signerTopology: 'single' | 'threshold' | 'nested-threshold'
-  readonly supportsIndependentSigning: boolean
   readonly supportsOriginReuse: boolean
-  readonly supportsMockSignature: boolean
   readonly supportsEip712: boolean
   readonly recoveryEncoding: 'ethereum' | 'validator-offset-4'
   readonly contributionCodec: ValidatorContributionCodec

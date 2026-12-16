@@ -1,9 +1,13 @@
 import {
   type Address,
+  encodeAbiParameters,
   type Hex,
   hashTypedData,
+  keccak256,
+  type SignedAuthorization,
   type TypedDataDefinition,
 } from 'viem'
+import type { ChainReference, EvmChainReference } from '../chains/types'
 import { executeSigningPlan } from './execute'
 import type {
   ConfiguredValidatorTopology,
@@ -90,6 +94,123 @@ export async function signNexusEip7702Init(input: {
   return { signature, transcript }
 }
 
+export interface AuthorizationListPlanInput {
+  readonly account: Address
+  readonly contract: Address
+  readonly chains: readonly ChainReference[]
+  readonly signer: SignerReference
+  readonly nonceByChain: Readonly<Record<number, number>>
+}
+
+export function createAuthorizationListPlan(
+  input: AuthorizationListPlanInput,
+): { readonly plan: SigningPlan; readonly payloads: SigningPayloadRegistry } {
+  const chains = dedupeEvmChains(input.chains)
+  const payloadId = keccak256(
+    encodeAbiParameters(
+      [{ type: 'address' }, { type: 'uint256[]' }],
+      [input.contract, chains.map(({ id }) => BigInt(id))],
+    ),
+  )
+  const payloads: Record<Hex, SigningPayloadRegistry[Hex]> = {}
+  const stages = chains.map((chain) => {
+    const nonce = input.nonceByChain[chain.id]
+    if (nonce === undefined) {
+      throw new Error(`Authorization nonce for chain ${chain.id} is missing`)
+    }
+    const chainPayloadId = keccak256(
+      encodeAbiParameters(
+        [{ type: 'bytes32' }, { type: 'uint256' }],
+        [payloadId, BigInt(chain.id)],
+      ),
+    )
+    payloads[chainPayloadId] = {
+      kind: 'authorization',
+      authorization: {
+        contractAddress: input.contract,
+        chainId: chain.id,
+        nonce,
+      },
+    }
+    const taskId = `authorization-${chain.id}`
+    const factId = `delegation-${chain.id}`
+    return {
+      id: `authorization-chain-${chain.id}`,
+      checkpoint: {
+        kind: 'delegation-code' as const,
+        id: factId,
+        chain,
+        account: input.account,
+      },
+      priorOutputs: [],
+      taskTemplates: [
+        {
+          id: taskId,
+          signer: input.signer,
+          role: 'authorization' as const,
+          chain,
+          invocationKind: 'sign-authorization' as const,
+          payload: {
+            source: 'plan-payload' as const,
+            payloadId: chainPayloadId,
+          },
+          when: {
+            kind: 'delegation-required' as const,
+            factId,
+            contract: input.contract,
+          },
+          contribution: { kind: 'authorization' as const },
+        },
+      ],
+      schedule: [
+        {
+          id: `authorization-prompt-${chain.id}`,
+          execution: 'serial' as const,
+          taskIds: [taskId],
+        },
+      ],
+      artifacts: [],
+    }
+  })
+  const plan: SigningPlan = {
+    version: 1,
+    kind: 'eip7702-authorization-list',
+    payload: { kind: 'authorization', id: payloadId },
+    configuredTopology: emptyTopology,
+    effectiveSelection: emptySelection,
+    stages,
+    publicOutputs: stages.map((stage) => ({
+      id: `${stage.id}-result`,
+      source: { kind: 'task-result', taskId: stage.taskTemplates[0].id },
+    })),
+  }
+  return { plan, payloads }
+}
+
+export async function signAuthorizationList(input: {
+  readonly planInput: AuthorizationListPlanInput
+  readonly signerInvoker: SignerInvocationPort
+  readonly checkpoints: SigningCheckpointPort
+}): Promise<{
+  readonly authorizations: readonly SignedAuthorization[]
+  readonly transcript: SigningTranscript
+}> {
+  const { plan, payloads } = createAuthorizationListPlan(input.planInput)
+  const transcript = await executeSigningPlan({
+    plan,
+    payloads,
+    signerInvoker: input.signerInvoker,
+    checkpoints: input.checkpoints,
+    assembleStage: () => ({}),
+  })
+  const authorizations = transcript.stages.flatMap(({ results }) =>
+    Object.values(results).flatMap((result) =>
+      result.kind === 'signed-authorization' ? [result.authorization] : [],
+    ),
+  )
+  return { authorizations, transcript }
+}
+
 function directSigningPlan(input: {
   readonly kind: SigningPlan['kind']
   readonly payload: SigningPlan['payload']
@@ -134,7 +255,6 @@ function directSigningPlan(input: {
       {
         id: input.artifactId,
         source: { kind: 'artifact', artifactId: input.artifactId },
-        exposedForIndependentSigning: false,
       },
     ],
   }
@@ -159,6 +279,17 @@ async function executeDirectPlan(input: {
       }
       return { [input.artifactId]: result.signature }
     },
+  })
+}
+
+function dedupeEvmChains(
+  chains: readonly ChainReference[],
+): readonly EvmChainReference[] {
+  const seen = new Set<number>()
+  return chains.flatMap((chain) => {
+    if (chain.kind !== 'evm' || seen.has(chain.id)) return []
+    seen.add(chain.id)
+    return [chain]
   })
 }
 

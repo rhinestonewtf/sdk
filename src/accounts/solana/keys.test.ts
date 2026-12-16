@@ -3,7 +3,8 @@ import { secp256k1 } from '@noble/curves/secp256k1'
 import fc from 'fast-check'
 import { bytesToHex, type Hex } from 'viem'
 import { describe, expect, test } from 'vitest'
-import { compressedCurvePoint } from './keys'
+import { compressedCurvePoint, isCompressedSec1PublicKey } from './keys'
+import { compressP256PublicKey } from './passkey'
 
 const curves = { secp256k1, secp256r1: p256 } as const
 
@@ -15,6 +16,15 @@ function nobleAccepts(curve: keyof typeof curves, key: Hex): boolean {
     return false
   }
 }
+
+test('compresses P-256 public keys and refuses invalid lengths', () => {
+  const point = p256.ProjectivePoint.BASE
+  const key = compressP256PublicKey(bytesToHex(point.toRawBytes(false)))
+  expect(key).toBe(bytesToHex(point.toRawBytes(true)))
+  expect(isCompressedSec1PublicKey(key)).toBe(true)
+  expect(isCompressedSec1PublicKey('0x04')).toBe(false)
+  expect(() => compressP256PublicKey('0x04')).toThrow('passkey public key')
+})
 
 describe('compressedCurvePoint', () => {
   test.each(['secp256k1', 'secp256r1'] as const)(

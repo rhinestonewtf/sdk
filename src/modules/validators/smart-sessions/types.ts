@@ -529,7 +529,5 @@ export interface ResolvedSessionSignerSet {
   readonly claimPolicyData?: Hex
 }
 
-export type SmartSessionMockShape = 'enable' | 'use' | 'erc1271'
-
 export type RawFunctionConfig = NonNullable<Permission['functions'][string]>
 export type RawAbiFunction = AbiFunction

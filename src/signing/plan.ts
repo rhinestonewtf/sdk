@@ -337,7 +337,6 @@ export function createSingleStageSigningPlan(input: {
     publicOutputs: input.artifacts.map((artifact) => ({
       id: artifact.id,
       source: { kind: 'artifact', artifactId: artifact.id },
-      exposedForIndependentSigning: false,
     })),
   }
 }

@@ -4,23 +4,13 @@ import type {
   AccountAdapter,
   AccountSignatureEnvelopeInput,
 } from '../../accounts/adapter'
-import {
-  InsufficientOwnerSignaturesError,
-  MismatchedOwnerSignaturesError,
-  UnknownOwnerError,
-} from '../../errors/execution'
 import type { SigningContext } from '../context'
 import type { SignerInvocation, SignerReference } from '../types'
 import {
   assembleIntentStage,
   assembleIntentValidatorArtifact,
 } from './assemble'
-import { assembleIndependentIntentArtifact } from './independent'
-import {
-  createIntentSigningPlan,
-  executeIntentSigning,
-  projectIndependentSigning,
-} from './plan'
+import { createIntentSigningPlan, executeIntentSigning } from './plan'
 import type {
   IntentSigningInput,
   IntentSigningPlanCreationInput,
@@ -33,7 +23,6 @@ const destinationChain = {
   caip2: 'eip155:10' as const,
 }
 const account = '0x1111111111111111111111111111111111111111' as const
-const owner = '0x2222222222222222222222222222222222222222' as const
 const validator = '0x3333333333333333333333333333333333333333' as const
 const intentId = `0x${'44'.repeat(32)}` as Hex
 const rawSignature = `0x${'55'.repeat(64)}1b` as Hex
@@ -111,9 +100,7 @@ function context(
       payloadKinds: ['intent'],
       signatureModes: ['owner'],
       signerTopology: 'single',
-      supportsIndependentSigning: true,
       supportsOriginReuse: true,
-      supportsMockSignature: true,
       supportsEip712: true,
       recoveryEncoding: 'validator-offset-4',
       contributionCodec: codec,
@@ -124,23 +111,11 @@ function context(
   }
 }
 
-type Eip712Request = Extract<
-  IntentSigningInput['requests'][number],
-  { kind: 'eip712' }
->
-
-function eip712(
-  request: IntentSigningInput['requests'][number],
-): Eip712Request {
-  if (request.kind !== 'eip712') throw new Error('Expected an EIP-712 request')
-  return request
-}
-
 /** Turns a reused slot into one that has to be signed in its own right. */
 function withoutReuse(
   request: IntentSigningInput['requests'][number],
-): Eip712Request {
-  const { reuse: _reuse, ...rest } = eip712(request)
+): IntentSigningInput['requests'][number] {
+  const { reuse: _reuse, ...rest } = request
   return rest
 }
 
@@ -154,30 +129,24 @@ function ownerIntent(): IntentSigningInput {
     effectiveSelection: selection,
     requests: [
       {
-        kind: 'eip712',
         index: 0,
         purpose: 'originAuthorization',
         artifactId: 'request-0',
-        signatureFormat: 'account',
         payload: { ...payload, usage: 'intent-origin' },
         validationChain: payload.chain,
         shape: 'hex',
-        exposedForIndependentSigning: true,
       },
       // The destination leg authorises the same payload under the same
       // authority, so its slot is satisfiable by the origin signature — it is
       // still its own slot in the proof vector.
       {
-        kind: 'eip712',
         index: 1,
         purpose: 'destinationAuthorization',
         artifactId: 'request-1',
-        signatureFormat: 'account',
         payload: { ...payload, usage: 'intent-destination' },
         validationChain: payload.chain,
         shape: 'hex',
         reuse: { artifactId: 'request-0', selection: 'whole' },
-        exposedForIndependentSigning: false,
       },
     ],
     artifacts: [
@@ -187,7 +156,6 @@ function ownerIntent(): IntentSigningInput {
         payloadId: payload.id,
         cardinality: 'one',
         shape: 'hex',
-        exposedForIndependentSigning: true,
       },
       {
         id: 'request-1',
@@ -195,7 +163,6 @@ function ownerIntent(): IntentSigningInput {
         payloadId: payload.id,
         cardinality: 'one',
         shape: 'hex',
-        exposedForIndependentSigning: false,
       },
     ],
   }
@@ -203,7 +170,7 @@ function ownerIntent(): IntentSigningInput {
 
 function ownerPlanInput(): IntentSigningPlanCreationInput {
   const intent = ownerIntent()
-  const request = eip712(intent.requests[0])
+  const request = intent.requests[0]
   const payloadId = request.payload.id
   return {
     intent,
@@ -282,285 +249,7 @@ function ownerPlanInput(): IntentSigningPlanCreationInput {
 }
 
 describe('intent signing plans', () => {
-  test('full and imported ECDSA contributions converge byte-for-byte', async () => {
-    const planInput = ownerPlanInput()
-    const signingContext = context()
-    const full = await executeIntentSigning({
-      planInput,
-      context: signingContext,
-      checkpoints: { read: vi.fn() },
-    })
-    const fullSignature = full.stages[0].outputs['request-0']
-    expect(full.stages[1].outputs['request-1']).toBe(fullSignature)
-
-    const artifact = createIntentSigningPlan(planInput).stages[0].artifacts[0]
-    const independent = assembleIndependentIntentArtifact({
-      intentId,
-      slotIndex: 0,
-      slotCount: 1,
-      signatures: [
-        {
-          intentId,
-          kind: 'ecdsa',
-          signer: owner,
-          slots: [`0x${'55'.repeat(64)}1f`],
-        },
-      ],
-      owners: [{ ownerId: 'owner/a', identity: owner, kind: 'ecdsa' }],
-      artifact,
-      context: signingContext,
-    })
-    expect(independent).toBe(fullSignature)
-  })
-
-  test('full and imported MFA contributions converge across ECDSA and passkeys', async () => {
-    const data = typedData(chain.id)
-    const payloadId = hashTypedData(data)
-    const passkey = `0x04${'66'.repeat(32)}${'77'.repeat(32)}` as Hex
-    const passkeySignature = `0x${'88'.repeat(64)}` as Hex
-    const assertion = {
-      signature: passkeySignature,
-      authenticatorData: `0x${'99'.repeat(37)}` as Hex,
-      clientDataJSON: '{"type":"webauthn.get","challenge":"value"}',
-      challengeIndex: 0,
-      typeIndex: 1,
-      userVerificationRequired: false,
-    }
-    const nestedCodec = {
-      kind: 'nested-threshold' as const,
-      validator: { kind: 'validator' as const, address: validator },
-      factorOrder: ['ecdsa-factor', 'passkey-factor'],
-      threshold: 2,
-    }
-    const factors = [
-      {
-        id: 'ecdsa-factor',
-        publicId: 1,
-        validator: '0x4444444444444444444444444444444444444444' as const,
-        codec: {
-          ...codec,
-          validator: {
-            kind: 'validator' as const,
-            address: '0x4444444444444444444444444444444444444444' as const,
-          },
-        },
-      },
-      {
-        id: 'passkey-factor',
-        publicId: '0x02' as Hex,
-        validator: '0x5555555555555555555555555555555555555555' as const,
-        codec: {
-          kind: 'ordered-threshold' as const,
-          validator: {
-            kind: 'validator' as const,
-            address: '0x5555555555555555555555555555555555555555' as const,
-          },
-          ownerOrder: ['passkey/a'],
-          threshold: 1,
-          recoveryEncoding: 'ethereum' as const,
-          webauthn: {
-            account,
-            usePrecompile: false,
-            format: 'current' as const,
-          },
-        },
-      },
-    ]
-    const intent: IntentSigningInput = {
-      id: intentId,
-      preparedSignatureMode: 'default',
-      configuredTopology: {
-        rootValidatorId: 'mfa',
-        validators: [
-          { id: 'ecdsa-factor', ownerIds: ['owner/a'], threshold: 1 },
-          { id: 'passkey-factor', ownerIds: ['passkey/a'], threshold: 1 },
-        ],
-        threshold: 2,
-      },
-      effectiveSelection: {
-        validatorIds: ['ecdsa-factor', 'passkey-factor'],
-        signerIds: ['owner', 'passkey'],
-        threshold: 2,
-      },
-      requests: [
-        {
-          kind: 'eip712',
-          index: 0,
-          purpose: 'originAuthorization',
-          artifactId: 'request-0',
-          signatureFormat: 'account',
-          payload: {
-            id: payloadId,
-            chain,
-            typedData: data,
-            usage: 'intent-origin',
-          },
-          validationChain: chain,
-          shape: 'hex',
-          exposedForIndependentSigning: true,
-        },
-      ],
-      artifacts: [
-        {
-          id: 'request-0',
-          usage: 'intent-origin',
-          payloadId,
-          cardinality: 'one',
-          shape: 'hex',
-          exposedForIndependentSigning: true,
-        },
-      ],
-    }
-    const planInput: IntentSigningPlanCreationInput = {
-      intent,
-      payloads: { [payloadId]: { kind: 'typed-data', typedData: data } },
-      stages: [
-        {
-          id: 'request-0',
-          checkpoint: { kind: 'none', id: 'none' },
-          priorOutputs: [],
-          tasks: [
-            {
-              id: 'ecdsa',
-              signer: { id: 'owner', kind: 'ecdsa' },
-              role: 'factor',
-              chain,
-              invocationKind: 'ecdsa-sign-typed-data',
-              payload: { source: 'plan-payload', payloadId },
-              contribution: {
-                kind: 'ecdsa',
-                ownerId: 'owner/a',
-                factorId: 'ecdsa-factor',
-                encoding: 'raw-signer',
-              },
-            },
-            {
-              id: 'passkey',
-              signer: { id: 'passkey', kind: 'webauthn' },
-              role: 'factor',
-              chain,
-              invocationKind: 'webauthn-sign-typed-data',
-              payload: { source: 'plan-payload', payloadId },
-              contribution: {
-                kind: 'webauthn',
-                ownerId: 'passkey/a',
-                publicKey: passkey,
-                factorId: 'passkey-factor',
-              },
-            },
-          ],
-          schedule: [
-            {
-              id: 'factors',
-              execution: 'parallel',
-              taskIds: ['ecdsa', 'passkey'],
-            },
-          ],
-          artifacts: [
-            {
-              id: 'request-0',
-              usage: 'intent-origin',
-              input: { kind: 'task-results', taskIds: ['ecdsa', 'passkey'] },
-              validatorCodec: nestedCodec,
-              validatorFactors: factors,
-              erc7739: { kind: 'none' },
-              accountEnvelope: { kind: 'nexus', validator },
-              erc6492: { kind: 'none' },
-            },
-          ],
-        },
-      ],
-    }
-    const signingContext = context(async (reference) =>
-      reference.kind === 'webauthn'
-        ? { kind: 'webauthn-assertion', ...assertion }
-        : { kind: 'ecdsa-signature', signature: rawSignature },
-    )
-    const full = await executeIntentSigning({
-      planInput,
-      context: signingContext,
-      checkpoints: { read: vi.fn() },
-    })
-    const artifact = createIntentSigningPlan(planInput).stages[0].artifacts[0]
-    const independent = assembleIndependentIntentArtifact({
-      intentId,
-      slotIndex: 0,
-      slotCount: 1,
-      signatures: [
-        {
-          intentId,
-          kind: 'multi-factor',
-          validatorId: 1,
-          signature: {
-            kind: 'ecdsa',
-            signer: owner,
-            slots: [`0x${'55'.repeat(64)}1f`],
-          },
-        },
-        {
-          intentId,
-          kind: 'multi-factor',
-          validatorId: '0x02',
-          signature: {
-            kind: 'passkey',
-            publicKey: passkey,
-            slots: [{ webauthn: assertion, signature: passkeySignature }],
-          },
-        },
-      ],
-      owners: [
-        {
-          ownerId: 'owner/a',
-          identity: owner,
-          kind: 'ecdsa',
-          factorId: 'ecdsa-factor',
-          factorPublicId: 1,
-        },
-        {
-          ownerId: 'passkey/a',
-          identity: passkey,
-          kind: 'webauthn',
-          factorId: 'passkey-factor',
-          factorPublicId: '0x02',
-        },
-      ],
-      artifact,
-      context: signingContext,
-    })
-    expect(independent).toBe(full.stages[0].outputs['request-0'])
-  })
-
-  test('projects atomic owner tasks without cloning assembly byte logic', () => {
-    const plan = createIntentSigningPlan(ownerPlanInput())
-    expect(plan.preparedIntent).toMatchObject({
-      signatureMode: 'default',
-      reuses: [
-        {
-          artifactId: 'request-1',
-          sourceArtifactId: 'request-0',
-          selection: 'whole',
-        },
-      ],
-    })
-    const projected = projectIndependentSigning(plan, ['owner'])
-    expect(projected.plan.kind).toBe('intent-independent')
-    expect(projected.plan.stages[0].artifacts).toEqual([])
-    expect(projected.plan.publicOutputs).toEqual([
-      {
-        id: 'request-0-owner-contribution',
-        source: { kind: 'task-result', taskId: 'request-0-owner' },
-        exposedForIndependentSigning: true,
-      },
-    ])
-    expect(() => projectIndependentSigning(plan, ['owner', 'owner'])).toThrow(
-      'duplicates',
-    )
-    expect(() => projectIndependentSigning(plan, ['unknown'])).toThrow(
-      'not in the plan',
-    )
-  })
-
-  test('assembles direct EOA, ERC-7739, and structured reuse routes explicitly', () => {
+  test('assembles ERC-7739 and structured reuse routes explicitly', () => {
     const signingContext = context()
     const baseArtifact = createIntentSigningPlan(ownerPlanInput()).stages[0]
       .artifacts[0]
@@ -628,44 +317,6 @@ describe('intent signing plans', () => {
     expect(() =>
       assembleIntentStage({ ...stageInput, priorOutputs: {} }, signingContext),
     ).toThrow('unavailable')
-
-    const direct = {
-      ...baseArtifact,
-      validatorCodec: { kind: 'none' as const },
-      accountEnvelope: { kind: 'none' as const },
-    }
-    expect(
-      assembleIntentStage(
-        {
-          ...stageInput,
-          stagePlan: { ...stageInput.stagePlan, artifacts: [direct] },
-          stage: {
-            stageId: 'request-0',
-            facts: [],
-            schedule: [],
-            tasks: [
-              {
-                id: 'request-0-owner',
-                signer: { id: 'owner', kind: 'ecdsa' },
-                role: 'owner',
-                payload: { source: 'plan-payload', payloadId: intentId },
-                invocation: {
-                  kind: 'ecdsa-sign-typed-data',
-                  typedData: typedData(1),
-                },
-              },
-            ],
-          },
-          results: {
-            'request-0-owner': {
-              kind: 'ecdsa-signature',
-              signature: rawSignature,
-            },
-          },
-        },
-        signingContext,
-      )['request-0'],
-    ).toBe(rawSignature)
     expect(() =>
       assembleIntentStage(
         {
@@ -674,25 +325,19 @@ describe('intent signing plans', () => {
             ...stageInput.stagePlan,
             artifacts: [
               {
-                ...direct,
-                input: { kind: 'task-results', taskIds: [] },
+                ...reuse,
+                input: {
+                  kind: 'session-claim-pair',
+                  preClaimArtifactId: 'pre',
+                  notarizedClaimArtifactId: 'notarized',
+                },
               },
             ],
           },
         },
         signingContext,
       ),
-    ).toThrow('requires one task')
-    expect(() =>
-      assembleIntentStage(
-        {
-          ...stageInput,
-          stagePlan: { ...stageInput.stagePlan, artifacts: [direct] },
-          results: {},
-        },
-        signingContext,
-      ),
-    ).toThrow('requires an ECDSA result')
+    ).toThrow('is incomplete')
   })
 
   test('preserves dual-session reads and distinct notarized/pre-claim prompts', async () => {
@@ -711,39 +356,30 @@ describe('intent signing plans', () => {
       effectiveSelection: selection,
       requests: [
         {
-          kind: 'eip712',
           index: 0,
           purpose: 'originAuthorization',
           artifactId: 'request-0',
-          signatureFormat: 'account',
           payload: { ...payload, usage: 'intent-origin' },
           validationChain: payload.chain,
           shape: 'session-claims',
-          exposedForIndependentSigning: false,
         },
         {
-          kind: 'eip712',
           index: 1,
           purpose: 'destinationAuthorization',
           artifactId: 'request-1',
-          signatureFormat: 'account',
           payload: { ...payload, usage: 'intent-destination' },
           validationChain: payload.chain,
           shape: 'hex',
           reuse: { artifactId: 'request-0', selection: 'pre-claim' },
-          exposedForIndependentSigning: false,
         },
         {
-          kind: 'eip712',
           index: 2,
           purpose: 'targetExecutionAuthorization',
           artifactId: 'request-2',
-          signatureFormat: 'account',
           payload: { ...payload, usage: 'intent-target' },
           validationChain: payload.chain,
           shape: 'hex',
           reuse: { artifactId: 'request-0', selection: 'pre-claim' },
-          exposedForIndependentSigning: false,
         },
       ],
       artifacts: [
@@ -753,7 +389,6 @@ describe('intent signing plans', () => {
           payloadId: preClaimId,
           cardinality: 'one',
           shape: 'session-claims',
-          exposedForIndependentSigning: false,
         },
         {
           id: 'request-1',
@@ -761,7 +396,6 @@ describe('intent signing plans', () => {
           payloadId: preClaimId,
           cardinality: 'one',
           shape: 'hex',
-          exposedForIndependentSigning: false,
         },
         {
           id: 'request-2',
@@ -769,7 +403,6 @@ describe('intent signing plans', () => {
           payloadId: preClaimId,
           cardinality: 'one',
           shape: 'hex',
-          exposedForIndependentSigning: false,
         },
       ],
     }
@@ -993,13 +626,6 @@ describe('intent signing plans', () => {
   })
 
   test('rejects inconsistent semantic intent routes before execution', () => {
-    const plan = createIntentSigningPlan(ownerPlanInput())
-    expect(() =>
-      projectIndependentSigning({ ...plan, kind: 'account-message' }, [
-        'owner',
-      ]),
-    ).toThrow('requires a full intent plan')
-
     const duplicate = ownerPlanInput()
     expect(() =>
       createIntentSigningPlan({
@@ -1034,7 +660,7 @@ describe('intent signing plans', () => {
           requests: [
             missingRequirement.intent.requests[0],
             {
-              ...eip712(missingRequirement.intent.requests[1]),
+              ...missingRequirement.intent.requests[1],
               artifactId: 'unknown-request',
             },
           ],
@@ -1051,7 +677,7 @@ describe('intent signing plans', () => {
           requests: [
             incompatibleReuse.intent.requests[0],
             {
-              ...eip712(incompatibleReuse.intent.requests[1]),
+              ...incompatibleReuse.intent.requests[1],
               reuse: {
                 artifactId: 'request-0',
                 selection: 'pre-claim' as const,
@@ -1141,7 +767,7 @@ describe('intent signing plans', () => {
     // A target execution authorisation is no longer a distinct field with its
     // own cardinality rule: it is one more slot, held to the same route rules.
     const missingTargetRoute = ownerPlanInput()
-    const targetPayload = eip712(missingTargetRoute.intent.requests[0]).payload
+    const targetPayload = missingTargetRoute.intent.requests[0].payload
     expect(() =>
       createIntentSigningPlan({
         ...missingTargetRoute,
@@ -1150,15 +776,12 @@ describe('intent signing plans', () => {
           requests: [
             ...missingTargetRoute.intent.requests,
             {
-              kind: 'eip712',
               index: 2,
               purpose: 'targetExecutionAuthorization',
               artifactId: 'request-2',
-              signatureFormat: 'account',
               payload: { ...targetPayload, usage: 'intent-target' },
               validationChain: targetPayload.chain,
               shape: 'hex',
-              exposedForIndependentSigning: false,
             },
           ],
           artifacts: [
@@ -1169,7 +792,6 @@ describe('intent signing plans', () => {
               payloadId: targetPayload.id,
               cardinality: 'one',
               shape: 'hex',
-              exposedForIndependentSigning: false,
             },
           ],
         },
@@ -1182,293 +804,5 @@ describe('intent signing plans', () => {
     expect(() => createIntentSigningPlan(wrongShape)).toThrow(
       'requires hex artifacts',
     )
-  })
-
-  test('validates independent contribution identity and serialization levels', () => {
-    const artifact = createIntentSigningPlan(ownerPlanInput()).stages[0]
-      .artifacts[0]
-    const signingContext = context()
-    const valid = {
-      intentId,
-      kind: 'ecdsa' as const,
-      signer: owner,
-      slots: [`0x${'55'.repeat(64)}1f` as Hex],
-    }
-    const assemble = (
-      signatures: Parameters<
-        typeof assembleIndependentIntentArtifact
-      >[0]['signatures'],
-      owners: Parameters<
-        typeof assembleIndependentIntentArtifact
-      >[0]['owners'] = [{ ownerId: 'owner/a', identity: owner, kind: 'ecdsa' }],
-    ) =>
-      assembleIndependentIntentArtifact({
-        intentId,
-        slotIndex: 0,
-        slotCount: 1,
-        signatures,
-        owners,
-        artifact,
-        context: signingContext,
-      })
-
-    expect(() => assemble([{ ...valid, intentId: 'other' }])).toThrowError(
-      MismatchedOwnerSignaturesError,
-    )
-    expect(() => assemble([{ ...valid, slots: [] }])).toThrowError(
-      MismatchedOwnerSignaturesError,
-    )
-    expect(() =>
-      assemble([
-        {
-          ...valid,
-          signer: '0x9999999999999999999999999999999999999999',
-        },
-      ]),
-    ).toThrowError(UnknownOwnerError)
-    expect(() => assemble([valid, valid])).toThrowError(
-      MismatchedOwnerSignaturesError,
-    )
-    expect(() =>
-      assemble(
-        [valid],
-        [{ ownerId: 'owner/a', identity: owner, kind: 'webauthn' }],
-      ),
-    ).toThrowError(MismatchedOwnerSignaturesError)
-    expect(() =>
-      assemble(
-        [
-          {
-            intentId,
-            kind: 'multi-factor',
-            validatorId: 2,
-            signature: {
-              kind: 'ecdsa',
-              signer: owner,
-              slots: valid.slots,
-            },
-          },
-        ],
-        [
-          {
-            ownerId: 'owner/a',
-            identity: owner,
-            kind: 'ecdsa',
-            factorId: 'factor',
-            factorPublicId: 1,
-          },
-        ],
-      ),
-    ).toThrowError(MismatchedOwnerSignaturesError)
-    expect(() =>
-      assemble(
-        [valid],
-        [
-          {
-            ownerId: 'owner/a',
-            identity: owner,
-            kind: 'ecdsa',
-            factorId: 'factor',
-            factorPublicId: 1,
-          },
-        ],
-      ),
-    ).toThrowError(MismatchedOwnerSignaturesError)
-    expect(() =>
-      assembleIndependentIntentArtifact({
-        intentId,
-        slotIndex: 0,
-        slotCount: 1,
-        signatures: [valid],
-        owners: [{ ownerId: 'owner/a', identity: owner, kind: 'ecdsa' }],
-        artifact: { ...artifact, validatorCodec: { kind: 'none' } },
-        context: signingContext,
-      }),
-    ).toThrow('requires a validator codec')
-
-    for (const validatorCodec of [
-      {
-        kind: 'smart-session' as const,
-        validator: { kind: 'validator' as const, address: validator },
-        mode: 'pre-claim' as const,
-        permissionId: `0x${'66'.repeat(32)}` as Hex,
-      },
-      {
-        kind: 'smart-session-state' as const,
-        factId: 'session-state',
-        whenEnabled: {
-          kind: 'smart-session' as const,
-          validator: { kind: 'validator' as const, address: validator },
-          mode: 'pre-claim' as const,
-          permissionId: `0x${'66'.repeat(32)}` as Hex,
-        },
-        whenDisabled: {
-          kind: 'smart-session' as const,
-          validator: { kind: 'validator' as const, address: validator },
-          mode: 'pre-claim' as const,
-          permissionId: `0x${'66'.repeat(32)}` as Hex,
-        },
-      },
-    ]) {
-      expect(() =>
-        assembleIndependentIntentArtifact({
-          intentId,
-          slotIndex: 0,
-          slotCount: 1,
-          signatures: [valid],
-          owners: [{ ownerId: 'owner/a', identity: owner, kind: 'ecdsa' }],
-          artifact: { ...artifact, validatorCodec },
-          context: signingContext,
-        }),
-      ).toThrow('cannot be signed independently')
-    }
-
-    expect(() =>
-      assembleIndependentIntentArtifact({
-        intentId,
-        slotIndex: 0,
-        slotCount: 1,
-        signatures: [valid],
-        owners: [{ ownerId: 'owner/a', identity: owner, kind: 'ecdsa' }],
-        artifact: {
-          ...artifact,
-          validatorFactors: [
-            {
-              id: 'factor',
-              publicId: 1,
-              validator,
-              codec,
-            },
-          ],
-          validatorCodec: codec,
-        },
-        context: signingContext,
-      }),
-    ).toThrow('requires a nested codec')
-  })
-
-  test('reports insufficient independent atomic and MFA signatures', () => {
-    const artifact = createIntentSigningPlan(ownerPlanInput()).stages[0]
-      .artifacts[0]
-    const signingContext = context()
-    const signature = {
-      intentId,
-      kind: 'ecdsa' as const,
-      signer: owner,
-      slots: [`0x${'55'.repeat(64)}1f` as Hex],
-    }
-    const assemble = (
-      artifactOverride: typeof artifact,
-      signatures: Parameters<
-        typeof assembleIndependentIntentArtifact
-      >[0]['signatures'],
-      owners: Parameters<typeof assembleIndependentIntentArtifact>[0]['owners'],
-    ) =>
-      assembleIndependentIntentArtifact({
-        intentId,
-        slotIndex: 0,
-        slotCount: 1,
-        signatures,
-        owners,
-        artifact: artifactOverride,
-        context: signingContext,
-      })
-
-    expect(() =>
-      assemble(
-        {
-          ...artifact,
-          validatorCodec: {
-            ...codec,
-            ownerOrder: ['owner/a', 'owner/b'],
-            threshold: 2,
-          },
-        },
-        [signature],
-        [{ ownerId: 'owner/a', identity: owner, kind: 'ecdsa' }],
-      ),
-    ).toThrowError(InsufficientOwnerSignaturesError)
-
-    const factor = {
-      id: 'factor-a',
-      publicId: 1,
-      validator,
-      codec: {
-        ...codec,
-        ownerOrder: ['owner/a', 'owner/b'],
-        threshold: 2,
-      },
-    }
-    const factorSignature = {
-      intentId,
-      kind: 'multi-factor' as const,
-      validatorId: 1,
-      signature: {
-        kind: 'ecdsa' as const,
-        signer: owner,
-        slots: signature.slots,
-      },
-    }
-    const factorOwner = {
-      ownerId: 'owner/a',
-      identity: owner,
-      kind: 'ecdsa' as const,
-      factorId: factor.id,
-      factorPublicId: factor.publicId,
-    }
-    expect(() =>
-      assemble(
-        {
-          ...artifact,
-          validatorCodec: {
-            kind: 'nested-threshold',
-            validator: { kind: 'validator', address: validator },
-            factorOrder: [factor.id],
-            threshold: 1,
-          },
-          validatorFactors: [factor],
-        },
-        [factorSignature],
-        [factorOwner],
-      ),
-    ).toThrowError(InsufficientOwnerSignaturesError)
-
-    expect(() =>
-      assemble(
-        {
-          ...artifact,
-          validatorCodec: {
-            kind: 'nested-threshold',
-            validator: { kind: 'validator', address: validator },
-            factorOrder: [factor.id, 'factor-b'],
-            threshold: 2,
-          },
-          validatorFactors: [
-            { ...factor, codec: { ...factor.codec, threshold: 1 } },
-          ],
-        },
-        [factorSignature],
-        [factorOwner],
-      ),
-    ).toThrowError(InsufficientOwnerSignaturesError)
-
-    expect(() =>
-      assemble(
-        {
-          ...artifact,
-          validatorCodec: {
-            kind: 'nested-threshold',
-            validator: { kind: 'validator', address: validator },
-            factorOrder: [factor.id],
-            threshold: 1,
-          },
-          validatorFactors: [
-            { ...factor, codec: { ...factor.codec, threshold: 1 } },
-          ],
-        },
-        [{ ...factorSignature, validatorId: `0x${'11'.repeat(13)}` }],
-        [factorOwner],
-      ),
-    ).toThrowError(MismatchedOwnerSignaturesError)
   })
 })

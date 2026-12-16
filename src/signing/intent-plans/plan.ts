@@ -6,12 +6,12 @@ import type {
   SigningTranscript,
 } from '../types'
 import { assembleIntentStage } from './assemble'
-import { eip712Requests, type IntentSigningPlanCreationInput } from './types'
+import type { IntentSigningPlanCreationInput } from './types'
 
 export function createIntentSigningPlan(
   input: IntentSigningPlanCreationInput,
 ): SigningPlan {
-  const reuses = eip712Requests(input.intent).flatMap((request) =>
+  const reuses = input.intent.requests.flatMap((request) =>
     request.reuse
       ? [
           {
@@ -55,7 +55,6 @@ export function createIntentSigningPlan(
     publicOutputs: input.intent.artifacts.map((artifact) => ({
       id: artifact.id,
       source: { kind: 'artifact', artifactId: artifact.id },
-      exposedForIndependentSigning: artifact.exposedForIndependentSigning,
     })),
   }
   assertPreparedMode(input)
@@ -79,7 +78,7 @@ function assertIntentRoutes(
       throw new Error(`Intent artifact ${requirement.id} has no assembly route`)
     }
   }
-  for (const request of eip712Requests(input.intent)) {
+  for (const request of input.intent.requests) {
     const requirement = requirements.get(request.artifactId)
     if (!requirement) {
       throw new Error(
@@ -114,7 +113,7 @@ function assertIntentRoutes(
 }
 
 function assertPreparedMode(input: IntentSigningPlanCreationInput): void {
-  const signed = eip712Requests(input.intent).filter(({ reuse }) => !reuse)
+  const signed = input.intent.requests.filter(({ reuse }) => !reuse)
   const claimArtifacts = input.intent.artifacts.filter(
     ({ usage }) =>
       usage === 'intent-pre-claim' || usage === 'intent-notarized-claim',

@@ -1,5 +1,4 @@
 import type { Hex } from 'viem'
-import { encodeQuorumMerkleEnvelope } from '../../modules/validators/quorum'
 import type { SigningContext } from '../context'
 import { encodePlannedValidatorContribution } from '../contribution'
 import { runSigningStep } from '../error'
@@ -61,19 +60,6 @@ export function assembleIntentValidatorArtifact(input: {
         })
       : operation()
   let contribution = input.validatorContribution
-  if (input.artifact.quorumMerkleProof) {
-    if (!contribution.startsWith('0x00')) {
-      throw new Error(
-        'Quorum Merkle contribution has no regular envelope prefix',
-      )
-    }
-    contribution = step('validator-encode', () =>
-      encodeQuorumMerkleEnvelope({
-        proof: input.artifact.quorumMerkleProof!,
-        signatures: `0x${contribution.slice(4)}`,
-      }),
-    )
-  }
   const erc7739 = input.artifact.erc7739
   if (erc7739.kind === 'wrap-typed-data') {
     contribution = step('protocol-operation', () =>
@@ -100,19 +86,6 @@ function assembleSignedArtifact(
   artifact: ArtifactAssemblyPlan,
   context: SigningContext,
 ): SigningArtifact {
-  if (artifact.validatorCodec.kind === 'none') {
-    if (
-      artifact.input.kind !== 'task-results' ||
-      artifact.input.taskIds.length !== 1
-    ) {
-      throw new Error(`Direct artifact ${artifact.id} requires one task`)
-    }
-    const result = input.results[artifact.input.taskIds[0]]
-    if (result?.kind !== 'ecdsa-signature') {
-      throw new Error(`Direct artifact ${artifact.id} requires an ECDSA result`)
-    }
-    return result.signature
-  }
   return assembleIntentValidatorArtifact({
     artifact,
     context,

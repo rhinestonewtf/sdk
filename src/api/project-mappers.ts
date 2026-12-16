@@ -6,6 +6,7 @@ import type {
   OrchestratorSplitRequest,
   OrchestratorSplitResult,
 } from '../clients/orchestrator/types'
+
 export function toOrchestratorSplitRequest(
   input: SplitIntentsInput,
 ): OrchestratorSplitRequest {

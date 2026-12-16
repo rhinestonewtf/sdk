@@ -97,7 +97,6 @@ export function buildSessionIntentPlanInput(
   const payloads: Record<Hex, SigningPayloadRegistry[Hex]> = {}
   const stages: IntentSigningPlanCreationInput['stages'][number][] = []
   for (const request of prepared.signing.requests) {
-    if (request.kind !== 'eip712') continue
     if (request.reuse) {
       const { artifactId, selection } = request.reuse
       stages.push({

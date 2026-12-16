@@ -275,7 +275,6 @@ export interface OrchestratorSignedIntent {
   readonly dryRun?: boolean
 }
 
-/** What a quote asks the integrator to approve, when it asks for sponsorship. */
 export interface OrchestratorIntentSubmission {
   readonly traceId: string
   readonly intentId: string

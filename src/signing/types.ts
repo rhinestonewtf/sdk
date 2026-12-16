@@ -1,12 +1,10 @@
 import type {
-  Account,
   Address,
   AuthorizationRequest,
   Hex,
   SignedAuthorization,
   TypedDataDefinition,
 } from 'viem'
-import type { WebAuthnAccount } from 'viem/account-abstraction'
 import type { AccountSignatureEnvelope } from '../accounts/types'
 import type { EvmChainReference } from '../chains/types'
 import type {
@@ -42,6 +40,7 @@ export type SigningPlanKind =
   | 'user-operation'
   | 'session-enable'
   | 'nexus-eip7702-init'
+  | 'eip7702-authorization-list'
 
 export type SigningPayloadKind =
   | 'message'
@@ -312,10 +311,6 @@ export interface ArtifactAssemblyPlan {
       { readonly kind: 'ordered-threshold' }
     >
   }[]
-  readonly quorumMerkleProof?: {
-    readonly root: Hex
-    readonly proof: readonly Hex[]
-  }
   readonly erc7739:
     | { readonly kind: 'none' }
     | {
@@ -380,7 +375,6 @@ export interface SigningPlan {
     readonly source:
       | { readonly kind: 'artifact'; readonly artifactId: string }
       | { readonly kind: 'task-result'; readonly taskId: string }
-    readonly exposedForIndependentSigning: boolean
   }[]
 }
 
@@ -401,60 +395,4 @@ export interface SigningTranscript {
   readonly planKind: SigningPlanKind
   readonly payloadId: Hex
   readonly stages: readonly SigningStageTranscript[]
-}
-
-/** WebAuthn assertion for one signing request in a passkey owner's contribution. */
-export interface OwnerPasskeySignature {
-  webauthn: {
-    authenticatorData: Hex
-    challengeIndex?: number
-    clientDataJSON: string
-    typeIndex?: number
-    userVerificationRequired?: boolean
-  }
-  signature: Hex
-}
-
-/**
- * One owner's signatures over a transaction quote.
- *
- * `slots` holds one entry per signing request this owner signs, in the quote's
- * signing-request order. Positions are significant: do not reorder, filter, or
- * deduplicate entries.
- */
-export type OwnerSignatureData =
-  | {
-      kind: 'ecdsa'
-      signer: Address
-      slots: Hex[]
-    }
-  | {
-      kind: 'passkey'
-      publicKey: Hex
-      slots: OwnerPasskeySignature[]
-    }
-
-/**
- * Detached owner contribution returned by `signTransaction(prepared, { owner })`.
- *
- * The value is JSON-serializable; pass it to `assembleTransaction` unchanged.
- * A `multi-factor` contribution wraps one factor's signatures with that
- * factor's `validatorId`.
- */
-export type OwnerSignature =
-  | ({ intentId: string } & OwnerSignatureData)
-  | {
-      intentId: string
-      kind: 'multi-factor'
-      validatorId: number | Hex
-      signature: OwnerSignatureData
-    }
-
-export interface SignAsOwnerOptions {
-  /** Account that contributes this signature. Must belong to the configured owner set. */
-  owner: Account | WebAuthnAccount
-  /** Multi-factor validator ID containing `owner`. Required only for multi-factor accounts. */
-  validatorId?: number | Hex
-  /** Quote to sign. Defaults to `preparedTransaction.quotes.best`. */
-  intentId?: string
 }

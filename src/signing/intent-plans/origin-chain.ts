@@ -1,15 +1,5 @@
 import type { TypedDataDefinition } from 'viem'
 
-// A `SingleChainOps` origin payload binds its chain in the EIP-712 domain, so
-// `domain.chainId` names it. A `MultiChainOps` payload is one signature over
-// every leg of a multi-leg bundle, and the contract verifies it with
-// `_hashTypedDataSansChainId` — the domain deliberately carries no chainId, and
-// each leg's chain lives in its own `ChainOps` leaf instead.
-//
-// The signature is identical on every leg, so any leaf is a valid context for
-// resolving a signer; the first is taken because the leaves are in signed order
-// and the choice has to be deterministic.
-
 function readChainId(value: unknown): number | undefined {
   if (
     typeof value !== 'bigint' &&

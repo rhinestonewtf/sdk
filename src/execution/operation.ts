@@ -380,7 +380,6 @@ function operationSigningInput(input: {
     typedData: input.typedData,
     usage: 'intent-destination' as const,
   }
-  const independent = !input.sessions
   return {
     id: keccak256(stringToHex(input.intentId.toString())),
     preparedSignatureMode: input.sessions
@@ -389,15 +388,12 @@ function operationSigningInput(input: {
     ...intentSigningTopology(input.runtime, input.sessions),
     requests: [
       {
-        kind: 'eip712',
         index: 0,
         purpose: 'destinationAuthorization',
         artifactId: ARTIFACT_ID,
-        signatureFormat: 'account',
         payload,
         validationChain: input.chain,
         shape: 'hex',
-        exposedForIndependentSigning: independent,
       },
     ],
     artifacts: [
@@ -407,7 +403,6 @@ function operationSigningInput(input: {
         payloadId: payload.id,
         cardinality: 'one',
         shape: 'hex',
-        exposedForIndependentSigning: independent,
       },
     ],
   }

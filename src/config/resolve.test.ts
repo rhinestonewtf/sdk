@@ -148,14 +148,12 @@ describe('SDK config resolution', () => {
 
   test('resolves SDK defaults and preserves opaque references', () => {
     const getToken = vi.fn(async () => 'token')
-    const getIntentExtensionToken = vi.fn(async () => 'extension')
     const urls = { 1: 'https://rpc.test' }
     const headers = { 'x-test': 'value' }
     const input: SdkConstructionInput = {
       auth: {
         mode: 'experimental_jwt',
         accessToken: getToken,
-        getIntentExtensionToken,
       },
       provider: { type: 'custom', urls },
       headers,
@@ -173,18 +171,11 @@ describe('SDK config resolution', () => {
     expect(resolved.auth.kind).toBe('jwt')
     if (resolved.auth.kind !== 'jwt') throw new Error('Expected JWT auth')
     expect(resolved.auth.accessToken).toBe(getToken)
-    expect(resolved.auth.getIntentExtensionToken).toBe(getIntentExtensionToken)
     expect(resolved.provider.kind === 'custom' && resolved.provider.urls).toBe(
       urls,
     )
     expect(resolved.headers).toBe(headers)
     expect(getToken).not.toHaveBeenCalled()
-    expect(getIntentExtensionToken).not.toHaveBeenCalled()
-
-    const withoutExtension = resolveSdkConfig({
-      auth: { mode: 'experimental_jwt', accessToken: getToken },
-    })
-    expect(withoutExtension.auth).not.toHaveProperty('getIntentExtensionToken')
   })
 
   test('records custom semantic defaults for staged account materialization', () => {

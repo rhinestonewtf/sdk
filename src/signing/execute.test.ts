@@ -1,6 +1,5 @@
 import { type Hex, hashTypedData, type TypedDataDefinition } from 'viem'
 import { describe, expect, test, vi } from 'vitest'
-import { IndependentSigningNotSupportedError } from '../errors/execution'
 import type { ResolvedValidatorDefinition } from '../modules/validators/types'
 import { encodePlannedValidatorContribution } from './contribution'
 import { runSigningStep, SigningPipelineError } from './error'
@@ -65,12 +64,6 @@ function directPlan(
 }
 
 describe('signing plan materialization and execution', () => {
-  test('preserves the independent-signing compatibility error identity', () => {
-    const error = new IndependentSigningNotSupportedError()
-    expect(error.constructor.name).toBe('IndependentSigningNotSupportedError')
-    expect(error.name).toBe('Error')
-    expect(error.message).toContain('smart sessions')
-  })
   test('executes parallel batches and records typed results', async () => {
     const plan = directPlan([task('a'), task('b')])
     const calls: string[] = []
@@ -342,7 +335,6 @@ describe('signing plan materialization and execution', () => {
     unknownPublic.publicOutputs.push({
       id: 'unknown',
       source: { kind: 'task-result', taskId: 'unknown' },
-      exposedForIndependentSigning: false,
     })
     expect(() => validateSigningPlan(unknownPublic)).toThrow('unknown task')
 
@@ -373,7 +365,6 @@ describe('signing plan materialization and execution', () => {
     unknownArtifact.publicOutputs.push({
       id: 'missing',
       source: { kind: 'artifact', artifactId: 'missing' },
-      exposedForIndependentSigning: false,
     })
     expect(() => validateSigningPlan(unknownArtifact)).toThrow(
       'unknown artifact',
