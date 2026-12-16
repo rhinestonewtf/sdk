@@ -1,56 +1,16 @@
 # Architecture
 
-The public account delegates to feature modules through `api/compose.ts`.
-
-## System
-
-```text
-RhinestoneSDK.createAccount({ evm }) -> RhinestoneAccount
-  prepareExecution({ chain, calls }) -> prepareIntentExecutorOperation -> deployed Nexus + installed IntentExecutor
-  signExecution(prepared)            -> signExecutionDigest -> encodeIntentExecutorCall
-  submitExecution(signed)            -> submitIntentExecution -> POST /intents (development only)
-  waitForExecution(submitted)        -> trackExecution -> eth_getLogs (IntentExecuted)
-  signMessage / signTypedData        -> signErc1271 -> assembleAccountSignature
-```
-
 ## Layering
 
-The rewrite is a pure core with an imperative shell. Dependencies flow one way,
-enforced by `scripts/architecture/check.ts`:
+Run `bun run check:architecture` to check dependency direction and cycles.
 
-- **`api/`** — the composition root and public facade. `sdk.ts` (`RhinestoneSDK`)
-  and `account.ts` (`RhinestoneAccount`) are the entry points; `compose.ts`
-  wires concrete clients into the workflows; `queries/` holds the small
-  portfolio and app-fee reads. Only `api/` may import concrete clients.
-- **`config/`** — public config types (`config/account.ts`) and resolution
-  (`resolve.ts`) from the public config into the narrow invocation context the
-  internals consume. Internals never take the aggregate `RhinestoneConfig`.
-- **`chains/`, `calls/`** — the universally-importable base: chain catalog,
-  CAIP-2, tokens, non-EVM descriptors, and call resolution.
-- **`accounts/`** — account adapters (Safe, Kernel, Nexus, Startale, HCA, EOA).
-  Each maps resolved config to that account's init data, module layout, and
-  signature envelope. The registry selects the adapter by kind.
-- **`modules/`** — module planning and validators (ECDSA, weighted Quorum
-  Signer, ENS, WebAuthn, multi-factor, K1, social recovery), including the Smart
-  Sessions subsystem (`modules/validators/smart-sessions/`).
-- **`execution/`** — account-bound handles, single-chain operations, submission,
-  replacement and onchain tracking.
-- **`signing/`** — `execution.ts` signs one operation. `erc1271.ts` selects
-  owner or session routes for messages and typed data. `assemble.ts` applies
-  validator encoding, ERC-7739, account envelopes and ERC-6492 in order.
-- **`clients/`** — ports and adapters for the orchestrator, RPC, bundler, and
-  paymaster. Domain and workflow code imports only the stable `port.ts`,
-  `types.ts`, `errors.ts`, and `public.ts` boundaries; concrete clients are
-  injected at `api/compose.ts`.
-- **`hypercore/`** — Hyperliquid market and position reads at `@rhinestone/sdk/hypercore`.
-- **`solana/`, `evm/`** — the VM-specific published barrels. `solana/`
-  re-exports the Solana helpers, cluster descriptors and `Solana*` types;
-  `evm/` the EVM init-data and wallet helpers, validator addresses and `Evm*`
-  account types. The root `index.ts` keeps only VM-neutral surface.
-- **`actions/`, `errors/`, `smart-sessions/`, `jwt-server/`** —
-  published subpath surfaces. `actions/` are standalone builders; the rest are
-  compatibility barrels re-exporting owning symbols, except `jwt-server/`, a
-  separate server-side bounded context with an optional `jose` peer.
+- Inject concrete clients at the API boundary. Queries and workflows depend
+  on narrow ports and domain types.
+- Pass resolved inputs into the core. Keep aggregate SDK configuration and
+  published entry points out of internal imports.
+- Sponsored execution and UserOperations may share signing, account adapters
+  and validators. Neither workflow may import the other, and shared code must
+  not depend on either workflow.
 
 ## Authentication boundary
 

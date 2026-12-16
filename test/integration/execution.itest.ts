@@ -150,7 +150,6 @@ test('ERC-1271 rejects signatures for different accounts, content, owners or ses
     await deploy(newOwner(), true),
     await deploy(newOwner(), true),
   ] as const
-  // Install the same session on both accounts to isolate account binding.
   for (const account of accounts) {
     const details = await account.getSessionDetails([session])
     const prepared = await account.prepareExecution({

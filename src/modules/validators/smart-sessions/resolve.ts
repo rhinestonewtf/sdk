@@ -1620,7 +1620,6 @@ export function toSession(
   return {
     chain: definition.chain,
     owners: definition.owners,
-    // Swap policies also make a session ineligible for sudo execution.
     hasExplicitPermissions: Boolean(
       definition.permissions?.length ||
         definition.actions?.length ||

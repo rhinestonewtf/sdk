@@ -318,7 +318,6 @@ function edgeViolation(
     clients: new Set(['api', 'execution', 'user-operations']),
   }
 
-  // Public workflow inputs share config types; session policies use swap filters.
   const publicInputTypeEdge =
     (edge.typeOnly &&
       edge.to === 'src/config/account.ts' &&

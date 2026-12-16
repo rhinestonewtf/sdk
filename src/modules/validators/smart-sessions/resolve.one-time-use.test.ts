@@ -402,7 +402,6 @@ describe('resolveSessionData — one-time-use session', () => {
     })
     expect(session.claimPolicies).toHaveLength(1)
     expect(session.oneTimeUse).toEqual({ id: 42n, policy: POLICY })
-    // Only the ERC-1271 list enforces the policy.
     expect(getSessionData(session).claimPolicies).toHaveLength(0)
     expect(
       getSessionData(session).erc7739Policies.erc1271Policies.length,
