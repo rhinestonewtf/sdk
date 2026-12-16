@@ -32,9 +32,11 @@ cycles.
 
 Run `bun run test:integration` with Anvil on `PATH` (CI uses Foundry v1.7.1).
 Anvil forks Base Sepolia over its public RPC with the Prague hardfork.
-The test deploys a Nexus account, relays the signed call locally, then checks
-the transaction hash and WETH allowance. Only the `POST /intents` response
-is simulated. All accounts are disposable and need no testnet funds or API key.
+The relay test checks the transaction hash and WETH allowance after a signed
+Nexus call. The ERC-1271 property test enables the same session on two Nexus
+accounts and checks message and typed-data signatures against each account's
+contract. Only the `POST /intents` response is simulated. All accounts are
+disposable and need no testnet funds or API key.
 
 ## Reference examples
 
@@ -137,7 +139,7 @@ options without network dependencies.
 with widened objects, present undefined/empty keys and inherited keys. Spies
 prove no catalog, RPC, fetch, token-provider or signing effects precede refusal.
 `test/types/removed-inputs.ts` and the packed current-consumer fixture reject the
-removed auth shorthand, raw claim definitions and Solana permission alias.
+removed auth shorthand and raw claim definitions.
 Historical claim artifacts under `test/utils/persisted-*-claims.json` and
 `persisted-claim-sessions.json` retain encoding/identity probes; low-level
 policy tests retain raw guardrail coverage without a public raw constructor.
