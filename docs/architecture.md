@@ -1,29 +1,16 @@
 # Architecture
 
-How the SDK is layered and how a transaction flows from an app call to an
-onchain result. For the published API, see the generated [SDK
-Reference](https://docs.rhinestone.dev); this doc is the internal map.
+The public account delegates to feature modules through `api/compose.ts`.
 
 ## System
 
-```mermaid
-graph TD
-  App[Integrator app] --> SDK[api/sdk.ts · RhinestoneSDK]
-  SDK --> Account[api/account.ts · RhinestoneAccount]
-  Account --> Compose[api/compose.ts · composition root]
-
-  Compose --> UserOps[transactions/user-operations/]
-  Compose --> Direct[api/direct-signing.ts]
-
-  UserOps --> Signing
-  Direct --> Signing
-
-  Accounts --> Modules[modules/<br/>validators · Smart Sessions]
-  UserOps --> Bundler[clients/bundler/ + paymaster/]
-  Compose --> Rpc[clients/rpc/]
-
-  Orch -->|HTTP| API[(Rhinestone Orchestrator API)]
-  OrchV2[clients/orchestrator-v2/] -->|HTTP| APIV2[(Orchestrator v2)]
+```text
+RhinestoneSDK.createAccount({ evm }) -> RhinestoneAccount
+  prepareExecution({ chain, calls }) -> prepareIntentExecutorOperation -> deployed Nexus + installed IntentExecutor
+  signExecution(prepared)            -> signExecutionDigest -> encodeIntentExecutorCall
+  submitExecution(signed)            -> submitIntentExecution -> POST /intents (development only)
+  waitForExecution(submitted)        -> trackExecution -> eth_getLogs (IntentExecuted)
+  signMessage / signTypedData        -> signErc1271 -> assembleAccountSignature
 ```
 
 ## Layering
@@ -46,21 +33,16 @@ enforced by `scripts/architecture/check.ts`:
 - **`modules/`** — module planning and validators (ECDSA, weighted Quorum
   Signer, ENS, WebAuthn, multi-factor, K1, social recovery), including the Smart
   Sessions subsystem (`modules/validators/smart-sessions/`).
-- **`signing/`** — the signing pipeline: signing plans, signer invocation,
-  protocol codecs (ERC-6492/7739), and intent-plan assembly.
+- **`execution/`** — account-bound handles, single-chain operations, submission,
+  replacement and onchain tracking.
+- **`signing/`** — `execution.ts` signs one operation. `erc1271.ts` selects
+  owner or session routes for messages and typed data. `assemble.ts` applies
+  validator encoding, ERC-7739, account envelopes and ERC-6492 in order.
 - **`clients/`** — ports and adapters for the orchestrator, RPC, bundler, and
   paymaster. Domain and workflow code imports only the stable `port.ts`,
   `types.ts`, `errors.ts`, and `public.ts` boundaries; concrete clients are
   injected at `api/compose.ts`.
-- **`hypercore/`** — the Hyperliquid half of a HyperCore transaction.
-  `resolve.ts` turns the declarative `hyperCore.openPerp` / `hyperCore.closePerp`
-  on a transaction into the concrete action the orchestrator quotes against;
-  `orders.ts` is the pure order arithmetic it calls, and `market.ts` the reads it
-  needs. Those reads are the only place the SDK talks to a service other than
-  Rhinestone's own; they take an injectable `fetch` (the `hyperliquid` SDK config
-  block) rather than a composed client because nothing else in the SDK depends on
-  them. `index.ts` publishes only the reads, at
-  `@rhinestone/sdk/hypercore`.
+- **`hypercore/`** — Hyperliquid market and position reads at `@rhinestone/sdk/hypercore`.
 - **`solana/`, `evm/`** — the VM-specific published barrels. `solana/`
   re-exports the Solana helpers, cluster descriptors and `Solana*` types;
   `evm/` the EVM init-data and wallet helpers, validator addresses and `Evm*`
@@ -86,9 +68,8 @@ shallow-freezes that outer boundary, then passes only a managed EVM branch into
 the existing resolution and adapter stack. Receiver-only handles bypass account
 resolution and expose only native address access. A managed Solana account
 without managed EVM capabilities bypasses it too: `createSolanaAccountFacade`
-returns a `SolanaStandaloneAccount`, typed with only what it supports (no
-assembly, authorizations, owner signing or submission options). An address-only
-EVM receiver may accompany that facade for address access and delivery defaults.
+returns a `SolanaStandaloneAccount` for address access. An address-only EVM
+receiver may accompany that facade.
 
 ## Smart Sessions
 

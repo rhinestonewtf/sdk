@@ -1,12 +1,11 @@
 # Testing
 
-This guide covers the SDK test layers, how to run them.
-
 ## Layers
 
 | Layer              | Files                                 | Runs against                       | Command                      |
 | ------------------ | ------------------------------------- | ---------------------------------- | ---------------------------- |
 | Unit and vectors   | `src/**/*.test.ts`, `test/vectors/**` | Local code and deterministic fakes | `bun run test`               |
+| Execution fork     | `test/integration/**/*.itest.ts`      | Base Sepolia contracts on Anvil     | `bun run test:integration`   |
 | Pure-core coverage | Rewritten core and pure adapters      | V8 coverage with scoped thresholds | `bun run test:coverage:pure` |
 | Architecture       | Production imports                    | Dependency, cycle, and host-independence rules | `bun run check:architecture` |
 | Typecheck           | Source, unit tests, and test harnesses | TypeScript                         | `bun run typecheck`          |
@@ -28,6 +27,14 @@ The pure-core gate requires 95% statements, lines, and functions and 90%
 branches. Contract-only files are excluded. The architecture check rejects
 forbidden layer edges, concrete-client imports, published-barrel imports, and
 cycles.
+
+## Execution fork
+
+Run `bun run test:integration` with Anvil on `PATH` (CI uses Foundry v1.7.1).
+Anvil forks Base Sepolia over its public RPC with the Prague hardfork.
+The test deploys a Nexus account, relays the signed call locally, then checks
+the transaction hash and WETH allowance. Only the `POST /intents` response
+is simulated. All accounts are disposable and need no testnet funds or API key.
 
 ## Reference examples
 
