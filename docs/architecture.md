@@ -23,10 +23,12 @@ graph TD
   Intents --> Accounts[accounts/<br/>Safe · Kernel · Nexus · Startale · HCA · EOA]
   Accounts --> Modules[modules/<br/>validators · Smart Sessions]
   Intents --> Orch[clients/orchestrator/]
+  Intents --> OrchV2[clients/orchestrator-v2/]
   UserOps --> Bundler[clients/bundler/ + paymaster/]
   Compose --> Rpc[clients/rpc/]
 
   Orch -->|HTTP| API[(Rhinestone Orchestrator API)]
+  OrchV2 -->|HTTP| APIV2[(Orchestrator v2)]
 ```
 
 ## Layering
@@ -437,7 +439,7 @@ capabilities.
 
 ## Execution paths
 
-The account exposes two ways to execute, both ending at `waitForExecution`.
+The account exposes three ways to execute, all ending at `waitForExecution`.
 
 ### Intent path (chain-abstracted)
 
@@ -532,6 +534,33 @@ sequenceDiagram
   App->>Account: waitForExecution(result)
   Account->>Orch: poll status (until terminal)
 ```
+
+### Sponsored execution path
+
+Same-chain sponsored calls are signed locally without a quote:
+`prepareExecution` → `signExecution` → `submitExecution` → `waitForExecution`.
+Submission decodes the signed IntentExecutor call, refuses one that is not for
+this account and environment, records the latest block and posts the call to
+orchestrator-v2 as a single EVM leg. Only development has an orchestrator-v2
+host; production is refused before any request.
+
+Waiting scans `IntentExecuted(account, nonce)` from the executor through the
+SDK's RPC provider, in 1000-block ranges from the recorded block to the latest
+head. The event has no indexed fields, so logs are decoded and matched on
+emitter, account and nonce. Success is reported from the latest head. Expiry is
+reported only once the finalized head's timestamp is past the signed expiry and
+a complete scan from the recorded block through the latest head found no
+event: any execution would then sit in a final block inside the scan, so
+expiry is final and safe to re-sign. Finalized lags 16–20 minutes on L2s, so
+with the 3-minute default timeout a dropped execution usually ends in
+`WaitForExecutionTimeoutError`; callers who need a definitive answer pass a
+longer `timeout`.
+
+The SDK never re-signs on its own. After `submission_failed` or a request
+timeout the intent may still execute, and resending its ID only conflicts.
+With `replace`, `submitExecution` waits under the same rule, for at most an
+hour, then calls `replace` once and submits its result: a new intent ID on the
+same chain for the same account. Everything else is surfaced unchanged.
 
 ### User-operation path
 
