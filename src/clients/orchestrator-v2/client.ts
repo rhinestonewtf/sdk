@@ -13,10 +13,11 @@ import { parseOrchestratorV2Error } from './errors'
 import type { OrchestratorV2Port } from './port'
 import { fromWireIntentResponse, toWireIntentRequest } from './wire'
 
-export const ORCHESTRATOR_V2_URLS = {
+export const ORCHESTRATOR_V2_URLS: Readonly<
+  Partial<Record<ResolvedSdkConfig['environment'], string>>
+> = {
   development: 'https://dev.v2.orchestrator.rhinestone.dev',
-  production: 'https://v2.orchestrator.rhinestone.dev',
-} as const satisfies Record<ResolvedSdkConfig['environment'], string>
+}
 
 export interface OrchestratorV2ClientOptions {
   readonly url: string
@@ -57,9 +58,11 @@ export function createOrchestratorV2Client(
 export function createConfiguredOrchestratorV2Client(
   config: ResolvedSdkConfig,
   fetch?: FetchPort,
-): OrchestratorV2Port {
+): OrchestratorV2Port | undefined {
+  const url = ORCHESTRATOR_V2_URLS[config.environment]
+  if (!url) return undefined
   return createOrchestratorV2Client({
-    url: ORCHESTRATOR_V2_URLS[config.environment],
+    url,
     auth: createOrchestratorAuth(config.auth),
     headers: config.headers,
     ...(fetch ? { fetch } : {}),

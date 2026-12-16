@@ -1,15 +1,28 @@
-import type { Chain } from 'viem'
-import { createPublicClient } from 'viem'
+import {
+  type Chain,
+  createPublicClient,
+  isAddressEqual,
+  parseAbiItem,
+} from 'viem'
 import { getChainById } from '../../chains/catalog'
 import type { EvmChainReference } from '../../chains/types'
-import type { RpcPort, RpcReadPort } from './port'
+import type {
+  IntentExecutionPort,
+  IntentExecutionReadPort,
+  RpcPort,
+  RpcReadPort,
+} from './port'
 import { createRpcTransport } from './transport'
 import type { ContractRead, RpcProvider } from './types'
+
+const intentExecuted = parseAbiItem(
+  'event IntentExecuted(address account, uint256 nonce)',
+)
 
 export function createRpcReadPort(
   chain: Chain,
   provider: RpcProvider,
-): RpcReadPort {
+): RpcReadPort & IntentExecutionReadPort {
   const client = createPublicClient({
     chain,
     transport: createRpcTransport(chain.id, provider),
@@ -27,6 +40,23 @@ export function createRpcReadPort(
     } as never) as Promise<TResult>
 
   return {
+    getHead: (blockTag) => client.getBlock({ blockTag }),
+    findExecution: async ({ executor, account, nonce, fromBlock, toBlock }) => {
+      const logs = await client.getLogs({
+        address: executor,
+        event: intentExecuted,
+        fromBlock,
+        toBlock,
+        strict: true,
+      })
+      return logs.find(
+        (log) =>
+          !log.removed &&
+          isAddressEqual(log.address, executor) &&
+          log.args.nonce === nonce &&
+          isAddressEqual(log.args.account, account),
+      )?.transactionHash
+    },
     getCode: async (context, address) => ({
       code: await client.getCode({
         address,
@@ -72,8 +102,10 @@ export function createRpcReadPort(
   }
 }
 
-export function createRpcPort(provider: RpcProvider): RpcPort {
-  const readers = new Map<number, RpcReadPort>()
+export function createRpcPort(
+  provider: RpcProvider,
+): RpcPort & IntentExecutionPort {
+  const readers = new Map<number, RpcReadPort & IntentExecutionReadPort>()
   return {
     forChain: (chain: EvmChainReference) => {
       const existing = readers.get(chain.id)

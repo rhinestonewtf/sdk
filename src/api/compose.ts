@@ -15,6 +15,7 @@ import { getChainById } from '../chains/catalog'
 import { createBundlerClient } from '../clients/bundler/client'
 import { createConfiguredOrchestratorClient } from '../clients/orchestrator/client'
 import type { SigningRequest } from '../clients/orchestrator/public'
+import { createConfiguredOrchestratorV2Client } from '../clients/orchestrator-v2/client'
 import { createPaymasterClient } from '../clients/paymaster/client'
 import { createRpcPort } from '../clients/rpc/client'
 import {
@@ -80,6 +81,11 @@ import type {
   SigningCheckpointPort,
 } from '../signing/types'
 import { projectIntentAccount } from '../transactions/intents/account'
+import {
+  type IntentExecutionContext,
+  submitIntentExecution,
+  waitForIntentExecution,
+} from '../transactions/intents/execution'
 import {
   type IntentExecutorOperationContext,
   prepareIntentExecutorOperation,
@@ -238,9 +244,12 @@ function createConfiguredDependencies(
   config: ResolvedSdkConfig,
 ): CoreDependencies {
   const rpc = createRpcPort(config.provider)
+  const orchestratorV2 = createConfiguredOrchestratorV2Client(config)
   return {
     orchestrator: createConfiguredOrchestratorClient(config),
+    ...(orchestratorV2 ? { orchestratorV2 } : {}),
     rpc,
+    intentExecutions: rpc,
     bundler: createBundlerClient({
       endpoint: config.bundler,
       provider: config.provider,
@@ -379,6 +388,18 @@ function createAccountComposition<CompatibilityConfig>(
       signIntentExecutorOperation(
         executionContext(context, dependencies),
         prepared,
+      ),
+    submitExecution: (context, signed, replace) =>
+      submitIntentExecution(
+        executionTrackingContext(context, dependencies),
+        signed,
+        replace,
+      ),
+    waitForExecution: (context, submitted, timeout) =>
+      waitForIntentExecution(
+        executionTrackingContext(context, dependencies),
+        submitted,
+        timeout,
       ),
     prepareIntent: (context, input) =>
       prepareIntent(intentContext(context, dependencies), input),
@@ -1212,6 +1233,20 @@ function executionContext<CompatibilityConfig>(
       })
       return installed === true
     },
+  }
+}
+
+function executionTrackingContext<CompatibilityConfig>(
+  { account }: AccountInvocationContext<CompatibilityConfig>,
+  dependencies: CoreDependencies,
+): IntentExecutionContext {
+  return {
+    executor: getIntentExecutorModule(account.sessions.environment).address,
+    rpc: dependencies.intentExecutions,
+    ...(dependencies.orchestratorV2
+      ? { client: dependencies.orchestratorV2 }
+      : {}),
+    clock: dependencies.clock,
   }
 }
 

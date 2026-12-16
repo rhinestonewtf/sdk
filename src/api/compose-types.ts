@@ -1,5 +1,6 @@
 import type {
   Address,
+  Hash,
   Hex,
   SignableMessage,
   SignedAuthorization,
@@ -16,8 +17,9 @@ import type {
   OrchestratorAppFeeBalances,
   OrchestratorPortfolio,
 } from '../clients/orchestrator/types'
+import type { OrchestratorV2Port } from '../clients/orchestrator-v2/port'
 import type { PaymasterPort } from '../clients/paymaster/port'
-import type { RpcPort } from '../clients/rpc/port'
+import type { IntentExecutionPort, RpcPort } from '../clients/rpc/port'
 import type {
   AccountInvocationContext,
   ResolvedSdkConfig,
@@ -35,6 +37,10 @@ import type {
   SignerInvocationPort,
   SigningTranscript,
 } from '../signing/types'
+import type {
+  SignedIntentExecution,
+  SubmittedIntentExecution,
+} from '../transactions/intents/execution'
 import type {
   IntentExecutorLegCall,
   IntentExecutorOperationInput,
@@ -80,7 +86,9 @@ export interface ClockPort {
 
 export interface CoreDependencies {
   readonly orchestrator: OrchestratorPort
+  readonly orchestratorV2?: OrchestratorV2Port
   readonly rpc: RpcPort
+  readonly intentExecutions: IntentExecutionPort
   readonly bundler?: BundlerPort
   readonly paymaster?: PaymasterPort
   readonly signerInvoker?: SignerInvocationPort
@@ -208,6 +216,16 @@ export interface AccountWorkflows<CompatibilityConfig = unknown>
     context: AccountInvocationContext<CompatibilityConfig>,
     prepared: PreparedIntentExecutorOperation,
   ) => Promise<IntentExecutorLegCall>
+  readonly submitExecution: (
+    context: AccountInvocationContext<CompatibilityConfig>,
+    signed: SignedIntentExecution,
+    replace?: () => Promise<SignedIntentExecution>,
+  ) => Promise<SubmittedIntentExecution>
+  readonly waitForExecution: (
+    context: AccountInvocationContext<CompatibilityConfig>,
+    submitted: SubmittedIntentExecution,
+    timeout?: number,
+  ) => Promise<{ readonly transactionHash: Hash }>
   readonly prepareIntent: (
     context: AccountInvocationContext<CompatibilityConfig>,
     input: IntentInput<CompatibilityConfig>,

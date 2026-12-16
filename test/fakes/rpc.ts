@@ -20,7 +20,9 @@ type FakeRpcOptions = {
   readonly code?: Hex
   readonly transactionCount?: bigint
   readonly callResults?: Readonly<Record<Hex, Hex>>
-  readonly responses?: Readonly<Record<string, unknown>>
+  readonly responses?: Readonly<
+    Record<string, unknown | ((params: readonly unknown[]) => unknown)>
+  >
   readonly errors?: Readonly<
     Record<string, { readonly code: number; readonly message: string }>
   >
@@ -31,15 +33,20 @@ export async function createFakeRpc(options: FakeRpcOptions): Promise<FakeRpc> {
   const server = createServer((request, response) => {
     const chunks: Buffer[] = []
     request.on('data', (chunk) => chunks.push(Buffer.from(chunk)))
-    request.on('end', () => {
+    request.on('end', async () => {
       const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as
         | JsonRpcRequest
         | JsonRpcRequest[]
       const batch = Array.isArray(body) ? body : [body]
-      const results = batch.map((entry) => {
-        requests.push(entry)
-        return handleRequest(entry, options)
-      })
+      const results = await Promise.all(
+        batch.map(async (entry) => {
+          requests.push(entry)
+          const reply = handleRequest(entry, options)
+          return 'result' in reply
+            ? { ...reply, result: await reply.result }
+            : reply
+        }),
+      )
       response.writeHead(200, { 'content-type': 'application/json' })
       response.end(JSON.stringify(Array.isArray(body) ? results : results[0]))
     })
@@ -57,6 +64,7 @@ export async function createFakeRpc(options: FakeRpcOptions): Promise<FakeRpc> {
     close: () =>
       new Promise<void>((resolve, reject) => {
         server.close((error) => (error ? reject(error) : resolve()))
+        server.closeAllConnections()
       }),
   }
 }
@@ -73,10 +81,14 @@ function handleRequest(request: JsonRpcRequest, options: FakeRpcOptions) {
     if (result !== undefined) return { jsonrpc: '2.0', id: request.id, result }
   }
   if (Object.hasOwn(options.responses ?? {}, request.method)) {
+    const response = options.responses?.[request.method]
     return {
       jsonrpc: '2.0',
       id: request.id,
-      result: options.responses?.[request.method],
+      result:
+        typeof response === 'function'
+          ? response(request.params ?? [])
+          : response,
     }
   }
   let result: unknown

@@ -54,6 +54,14 @@ import {
   ValidationError,
 } from '../clients/orchestrator/errors'
 import {
+  IntentIdConflictError,
+  IntentRejectedError,
+  IntentSubmissionFailedError,
+  isIntentIdConflictError,
+  isIntentRejectedError,
+  isIntentSubmissionFailedError,
+} from '../clients/orchestrator-v2/errors'
+import {
   HyperCoreError,
   HyperCoreInfoRequestError,
   isHyperCoreError,
@@ -73,6 +81,7 @@ import {
   CallValueNotSupportedError,
   Eip7702InitSignatureRequiredError,
   ExecutionError,
+  ExecutionExpiredError,
   IndependentSigningNotSupportedError,
   InsufficientOwnerSignaturesError,
   IntentFailedError,
@@ -82,9 +91,11 @@ import {
   InvalidSourceCallsError,
   isCallValueNotSupportedError,
   isExecutionError,
+  isExecutionExpiredError,
   isInvalidOperationExpiryError,
   isInvalidSolanaTransactionArtifactError,
   isSolanaQuoteExpiredError,
+  isWaitForExecutionTimeoutError,
   MismatchedOwnerSignaturesError,
   OrderPathRequiredForIntentsError,
   QuoteNotInPreparedTransactionError,
@@ -92,6 +103,7 @@ import {
   SolanaQuoteExpiredError,
   UnknownOwnerError,
   UnsupportedSponsorshipApprovalError,
+  WaitForExecutionTimeoutError,
 } from './execution'
 
 export type { ErrorDetail, SolanaAuthorityChangeRefusalReason, SponsorLimitKey }
@@ -123,9 +135,12 @@ export {
   UnsupportedAccountCapabilityError,
   // Execution
   CallValueNotSupportedError,
+  ExecutionExpiredError,
   InvalidOperationExpiryError,
   isCallValueNotSupportedError,
+  isExecutionExpiredError,
   isInvalidOperationExpiryError,
+  isWaitForExecutionTimeoutError,
   isExecutionError,
   isInvalidSolanaTransactionArtifactError,
   isSolanaQuoteExpiredError,
@@ -144,6 +159,7 @@ export {
   SolanaQuoteExpiredError,
   UnknownOwnerError,
   UnsupportedSponsorshipApprovalError,
+  WaitForExecutionTimeoutError,
   // Orchestrator
   isOrchestratorError,
   isRetryable,
@@ -161,6 +177,12 @@ export {
   ForbiddenError,
   InsufficientLiquidityError,
   InsufficientSponsorBalanceError,
+  IntentIdConflictError,
+  IntentRejectedError,
+  IntentSubmissionFailedError,
+  isIntentIdConflictError,
+  isIntentRejectedError,
+  isIntentSubmissionFailedError,
   InternalServerError,
   KeyScopeDeniedError,
   NotFoundError,

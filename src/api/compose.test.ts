@@ -130,6 +130,7 @@ function fixture() {
           [] as unknown as TResults,
       }),
     },
+    intentExecutions: { forChain: vi.fn() },
     bundler: {
       estimateGas: vi.fn(async () => ({
         callGasLimit: 100n,

@@ -66,7 +66,7 @@ describe('reference rendering', () => {
 
   it('preserves the reference pages and applies action policy to wrappers, not recovery helpers', () => {
     const pages = leaves(manifest)
-    expect(pages).toHaveLength(76)
+    expect(pages).toHaveLength(77)
     const actions = pages.filter((page) => page.callStyle === 'action')
     expect(actions).toHaveLength(23)
     for (const action of actions) {
@@ -155,19 +155,27 @@ describe('reference rendering', () => {
         parameters: [{ name: 'result', type: ref('UserOperationResult') }],
         type: promise(ref('UserOperationReceipt')),
       },
+      {
+        parameters: [{ name: 'submitted', type: ref('SubmittedExecution') }],
+        type: promise(ref('ExecutionReceipt')),
+      },
     ]
     const page = renderer.renderPage(
       entry('waitForExecution', 'accountMethod'),
       { signatures },
     )
-    const [intent, userOp] = page.split('### UserOperation receipt')
+    const [polled, execution] = page.split('### Execution receipt')
+    const [intent, userOp] = polled.split('### UserOperation receipt')
     expect(intent).toContain('### Intent result')
     expect(intent).toContain('type="TransactionStatus"')
     expect(intent).not.toContain('UserOperationReceipt')
     expect(userOp).toContain('type="UserOperationResult" required')
     expect(userOp).toContain('type="UserOperationReceipt"')
     expect(userOp).not.toContain('Wait for an intent.')
+    expect(execution).toContain('type="SubmittedExecution" required')
+    expect(execution).toContain('type="ExecutionReceipt"')
     expect(page.match(/account.waitForExecution\(result\)/g)).toHaveLength(2)
+    expect(page).toContain('account.waitForExecution(submitted)')
     expect(page).toContain('const output = await')
   })
 

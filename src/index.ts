@@ -20,12 +20,16 @@ export type {
   EvmDeployOptions,
   EvmSetupOptions,
   ExecutionInput,
+  ExecutionReceipt,
   ManagedTransactionAccount,
   PreparedExecution,
   RhinestoneAccount,
   RhinestoneAccountBase,
   SignedExecution,
   SignedIntentData,
+  SubmitExecutionOptions,
+  SubmittedExecution,
+  WaitForExecutionOptions,
 } from './api/account'
 export type {
   DestinationChain,

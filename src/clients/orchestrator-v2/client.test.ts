@@ -320,24 +320,21 @@ describe('orchestrator-v2 client', () => {
   })
 
   describe('configured', () => {
-    test.each([
-      [true, ORCHESTRATOR_V2_URLS.development],
-      [false, ORCHESTRATOR_V2_URLS.production],
-    ])('useDevContracts %s targets %s', async (useDevContracts, url) => {
+    test('development targets the dev host', async () => {
       const fetch = vi.fn(async () => created())
       const config = resolveSdkConfig({
         auth: { mode: 'apiKey', apiKey: 'secret' },
         endpointUrl: 'https://v1.orchestrator.example',
         headers: { 'x-custom': 'value' },
-        useDevContracts,
+        useDevContracts: true,
       })
 
-      await createConfiguredOrchestratorV2Client(config, fetch).submitIntent(
+      await createConfiguredOrchestratorV2Client(config, fetch)?.submitIntent(
         intent,
       )
 
       expect(fetch).toHaveBeenCalledWith(
-        `${url}/intents`,
+        'https://dev.v2.orchestrator.rhinestone.dev/intents',
         expect.objectContaining({
           headers: expect.objectContaining({
             'x-api-key': 'secret',
@@ -347,10 +344,14 @@ describe('orchestrator-v2 client', () => {
       )
     })
 
-    test('defines both environments', () => {
+    test('production has no public host', () => {
+      const config = resolveSdkConfig({
+        auth: { mode: 'apiKey', apiKey: 'secret' },
+      })
+
+      expect(createConfiguredOrchestratorV2Client(config)).toBeUndefined()
       expect(ORCHESTRATOR_V2_URLS).toStrictEqual({
         development: 'https://dev.v2.orchestrator.rhinestone.dev',
-        production: 'https://v2.orchestrator.rhinestone.dev',
       })
     })
   })

@@ -119,6 +119,15 @@ export const exampleContexts: Record<string, ExampleContext[]> = {
       "type Signed = Assert<Equal<typeof signed, import('@rhinestone/sdk').SignedExecution>>",
     ),
   ],
+  'account/transactions/submit-execution': [
+    context(
+      `${evm}declare const signed: import('@rhinestone/sdk').SignedExecution\n`,
+      "type Submitted = Assert<Equal<typeof submitted, import('@rhinestone/sdk').SubmittedExecution>>",
+    ),
+    context(
+      `${evm}declare const calls: import('@rhinestone/sdk').ExecutionInput['calls']\n`,
+    ),
+  ],
   'account/transactions/prepare-transaction': [
     context(`${evm}declare const calls: import('@rhinestone/sdk').Call[]\n`),
     context(
@@ -185,6 +194,10 @@ export const exampleContexts: Record<string, ExampleContext[]> = {
     context(
       `${evm}declare const userOperationResult: import('@rhinestone/sdk').UserOperationResult\n`,
       "type Receipt = Assert<Equal<typeof receipt, import('viem/account-abstraction').UserOperationReceipt>>",
+    ),
+    context(
+      `${evm}declare const submitted: import('@rhinestone/sdk').SubmittedExecution\n`,
+      "type Receipt = Assert<Equal<typeof receipt, import('@rhinestone/sdk').ExecutionReceipt>>",
     ),
   ],
   'actions/ecdsa/enable': [action('enable', ['owners'])],

@@ -181,6 +181,7 @@ export const manifest: Group[] = [
         items: [
           accountMethod('prepareExecution'),
           accountMethod('signExecution'),
+          accountMethod('submitExecution'),
           accountMethod('prepareTransaction'),
           accountMethod('getTransactionMessages'),
           accountMethod('signTransaction'),

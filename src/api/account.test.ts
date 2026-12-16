@@ -4214,6 +4214,7 @@ describe('quote-driven Smart Session API lifecycle', () => {
         getAppFeeBalances: vi.fn(),
       },
       rpc: { forChain },
+      intentExecutions: { forChain: vi.fn() },
       bundler: {
         estimateGas: vi.fn(),
         getGasPrice: vi.fn(),
