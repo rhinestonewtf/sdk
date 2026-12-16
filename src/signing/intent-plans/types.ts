@@ -1,6 +1,7 @@
 import type { Address, Hex, TypedDataDefinition } from 'viem'
 import type { EvmChainReference } from '../../chains/types'
 import type { SigningRequestPurpose } from '../../clients/orchestrator/public'
+import type { ResolvedSessionSignerSet } from '../../modules/validators/smart-sessions/types'
 import type {
   ArtifactAssemblyPlan,
   ConfiguredValidatorTopology,
@@ -103,6 +104,12 @@ export interface IntentSigningInput {
   /** One per quote signing request, in the quoted order. */
   readonly requests: readonly IntentSigningRequest[]
   readonly artifacts: readonly IntentArtifactRequirement[]
+}
+
+export interface IntentAuthorizations {
+  readonly signing: IntentSigningInput
+  readonly resolvedSessions?: Readonly<Record<number, ResolvedSessionSignerSet>>
+  readonly sessionEnvironment?: 'production' | 'development'
 }
 
 /** The EIP-712 requests the local signing plan actually executes. */

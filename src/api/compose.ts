@@ -67,6 +67,7 @@ import {
   signNexusEip7702Init,
   signRequestedDelegations as signRequestedDelegationList,
 } from '../signing/eip7702'
+import { accountChainIdFromOrigins } from '../signing/intent-plans/origin-chain'
 import { createValidatorSigningTasks, signingTopology } from '../signing/plan'
 import {
   resolveSessionEnableChain,
@@ -91,7 +92,6 @@ import {
   prepareIntentExecutorOperation,
   signIntentExecutorOperation,
 } from '../transactions/intents/executor-operation'
-import { accountChainIdFromOrigins } from '../transactions/intents/origin-chain'
 import {
   buildIntentSigningInput,
   prepareIntent,

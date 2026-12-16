@@ -20,19 +20,18 @@ import {
   InvalidSourceCallsError,
   UnsupportedSigningRequestError,
 } from '../../errors/execution'
-import { defineValidator } from '../../modules/validators/definition'
-import { ecdsaSignerId } from '../../modules/validators/signer-id'
-import type { ResolvedSessionSignerSet } from '../../modules/validators/smart-sessions/types'
-import type { ResolvedValidatorDefinition } from '../../modules/validators/types'
+import { intentSigningTopology } from '../../signing/intent-plans/authorizations'
+import {
+  originChainId,
+  signatureSpansMultipleChains,
+} from '../../signing/intent-plans/origin-chain'
 import type {
   IntentSigningInput,
   IntentSigningRequest,
 } from '../../signing/intent-plans/types'
-import { signingTopology } from '../../signing/plan'
 import type { SignatureUsage } from '../../signing/types'
 import { projectIntentAccount } from './account'
 import { normalizeIntentQuote } from './normalize'
-import { originChainId, signatureSpansMultipleChains } from './origin-chain'
 import { selectIntentQuote } from './quotes'
 import { buildIntentRequest } from './request'
 import { sameSessionRequest } from './session-quote'
@@ -597,44 +596,4 @@ export function buildIntentSigningInput(
       exposedForIndependentSigning: request.exposedForIndependentSigning,
     })),
   }
-}
-
-export function intentSigningTopology(
-  runtime: AccountRuntime,
-  sessions?: PreparedIntent['resolvedSessions'],
-  ownerValidator?: ResolvedValidatorDefinition,
-  selectedSignerIds?: readonly string[],
-): Pick<IntentSigningInput, 'configuredTopology' | 'effectiveSelection'> {
-  if (sessions) {
-    return signingTopology(
-      defineValidator(
-        requireSession(sessions).session.owners,
-        'smart-session-validator',
-      ),
-    )
-  }
-  const selectedOwner = ownerValidator ?? runtime.construction.owner
-  if (selectedOwner) return signingTopology(selectedOwner, selectedSignerIds)
-  return {
-    configuredTopology: {
-      rootValidatorId: 'eoa',
-      validators: [],
-      threshold: 1,
-    },
-    effectiveSelection: {
-      validatorIds: [],
-      signerIds: runtime.construction.eoa
-        ? [ecdsaSignerId(runtime.construction.eoa)]
-        : [],
-      threshold: 1,
-    },
-  }
-}
-
-function requireSession(
-  sessions: Readonly<Record<number, ResolvedSessionSignerSet>>,
-): ResolvedSessionSignerSet {
-  const session = Object.values(sessions)[0]
-  if (!session) throw new Error('Intent session selection is empty')
-  return session
 }

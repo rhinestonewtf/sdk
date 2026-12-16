@@ -51,6 +51,7 @@ import type { SessionEnableData } from '../../modules/validators/smart-sessions/
 import type { ResolvedValidatorDefinition } from '../../modules/validators/types'
 import { createAccountSigningContext } from '../../signing/context'
 import type { IndependentOwnerSignature } from '../../signing/intent-plans/independent'
+import { buildSessionIntentPlanInput } from '../../signing/intent-plans/session'
 import type {
   IntentSigningInput,
   IntentSigningRequest,
@@ -58,7 +59,6 @@ import type {
 import { createSignerInvocationPort } from '../../signing/signers/registry'
 import { buildIntentSigningInput, prepareIntent } from './prepare'
 import { sendIntent } from './send'
-import { buildSessionIntentPlanInput } from './session-signing'
 import {
   assembleIntent,
   signIntent,

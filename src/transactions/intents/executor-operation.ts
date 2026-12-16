@@ -41,14 +41,16 @@ import type {
   ResolvedSessionSignerSet,
   Session,
 } from '../../modules/validators/smart-sessions/types'
+import {
+  intentSigningTopology,
+  signIntentAuthorizations,
+} from '../../signing/intent-plans/authorizations'
+import { readSessionEnabled } from '../../signing/intent-plans/session'
 import type { IntentSigningInput } from '../../signing/intent-plans/types'
 import type {
   SignerInvocationPort,
   SigningCheckpointPort,
 } from '../../signing/types'
-import { intentSigningTopology } from './prepare'
-import { readSessionEnabled } from './sessions'
-import { signIntentAuthorizations } from './sign-transaction'
 import type { IntentSessionSelection } from './types'
 
 type Environment = 'production' | 'development'
