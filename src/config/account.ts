@@ -1594,50 +1594,6 @@ interface GuardiansSignerSet {
 
 type SignerSet = OwnerSignerSet | SessionSignerSet | GuardiansSignerSet
 
-/**
- * What a Swig authority role may do:
- *
- * - `all` — every action: spend, run instructions, and add or remove the
- *   Swig's non-root authorities.
- * - `allButManageAuthority` — spend and run instructions, but never add or
- *   remove an authority.
- * - `manageAuthority` — add and remove the Swig's non-root authorities, but
- *   never spend or run instructions. It can grant `all` to any key, so treat
- *   it as takeover power over the wallet, not as a limited or add-only right.
- */
-type SolanaAuthorityPermission =
-  | 'all'
-  | 'allButManageAuthority'
-  | 'manageAuthority'
-
-/**
- * A key on a Swig role, named by its SEC1-compressed public key (33 bytes,
- * lowercase hex):
- *
- * - `passkey` — a P-256 key. `addPasskey` and `removePasskey` build it from a
- *   viem WebAuthn account or any P-256 key encoding.
- * - `ecdsa` — a secp256k1 public key, never an EVM address. An account acting
- *   through it is configured with `{ type: 'ecdsa', account }` whose address
- *   derives from this key. `addEcdsaKey` and `removeEcdsaKey` build it.
- */
-type SolanaAuthorityKey =
-  | { type: 'passkey'; publicKey: Hex }
-  | { type: 'ecdsa'; publicKey: Hex }
-
-/**
- * A change to a managed Solana account's Swig authorities: add a passkey or
- * ECDSA key with a permission, or remove one by its key. Build it with
- * `addPasskey`, `addEcdsaKey`, `removePasskey` or `removeEcdsaKey` from
- * `@rhinestone/sdk/solana`.
- */
-type SolanaAuthorityChange =
-  | {
-      action: 'add'
-      key: SolanaAuthorityKey
-      permission: SolanaAuthorityPermission
-    }
-  | { action: 'remove'; key: SolanaAuthorityKey; permission?: never }
-
 interface UserOperationTransaction {
   calls: CallInput[]
   gasLimit?: bigint
@@ -1718,9 +1674,6 @@ export type {
   SessionSigningContent,
   SignerSet,
   SolanaAccountConfig,
-  SolanaAuthorityChange,
-  SolanaAuthorityKey,
-  SolanaAuthorityPermission,
   SolanaManagedAccountConfig,
   SolanaOwner,
   SolanaReceiverAccountConfig,

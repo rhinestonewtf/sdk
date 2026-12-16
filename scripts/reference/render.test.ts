@@ -63,7 +63,7 @@ describe('reference rendering', () => {
 
   it('preserves the reference pages and applies action policy to wrappers, not recovery helpers', () => {
     const pages = leaves(manifest)
-    expect(pages).toHaveLength(65)
+    expect(pages).toHaveLength(61)
     const actions = pages.filter((page) => page.callStyle === 'action')
     expect(actions).toHaveLength(23)
     for (const action of actions) {

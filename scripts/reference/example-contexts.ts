@@ -16,13 +16,7 @@ const account = await sdk.createAccount({ evm: { owners: { type: 'ecdsa', accoun
 `
 const solana = `${sdk}
 import type { SolanaAddress } from '@rhinestone/sdk/solana'
-import type { WebAuthnAccount } from 'viem/account-abstraction'
 declare const swig: SolanaAddress
-declare const newPasskey: WebAuthnAccount
-declare const recoveryPublicKey: Hex
-declare const oldPublicKey: Hex
-declare const recoveryAddress: Address
-declare const recoverySigner: LocalAccount
 const account = await sdk.createAccount({ solana: { owner: { type: 'ecdsa', account: owner }, swig } })
 `
 const assertTypes = `type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false
@@ -210,10 +204,6 @@ export const exampleContexts: Record<string, ExampleContext[]> = {
   'hyper-core/get-perp-positions': [context(evm)],
   'solana/solana-address': [context('declare const value: string\n')],
   'solana/create-solana-swig-id': [context('')],
-  'solana/add-passkey': [context(solana)],
-  'solana/remove-passkey': [context(solana)],
-  'solana/add-ecdsa-key': [context(solana)],
-  'solana/remove-ecdsa-key': [context(solana)],
 }
 
 export const inferredContracts = `${evm}

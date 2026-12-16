@@ -1,9 +1,5 @@
 import { base } from 'viem/chains'
-import type {
-  RhinestoneSDKConfig,
-  // @ts-expect-error Removed config alias.
-  SolanaPasskeyPermission,
-} from '../../src/config/account'
+import type { RhinestoneSDKConfig } from '../../src/config/account'
 import type { SdkConstructionInput } from '../../src/config/input'
 import {
   RhinestoneSDK,
@@ -12,11 +8,6 @@ import {
 } from '../../src/index'
 import type { SessionDefinition as DomainDefinition } from '../../src/modules/validators/smart-sessions/types'
 import { toSession, validateSession } from '../../src/smart-sessions/index'
-import type {
-  // @ts-expect-error Removed Solana subpath alias.
-  SolanaPasskeyPermission as RemovedSolanaPermission,
-  SolanaAuthorityPermission,
-} from '../../src/solana/index'
 import { accountA } from '../consts'
 
 const owners = { type: 'ecdsa' as const, accounts: [accountA] }
@@ -50,7 +41,4 @@ const replacement = toSession({
   crossChainPermits: [{ settlementLayers: ['ACROSS'] }],
 })
 const persistedClaims: Session['claimPolicies'] = replacement.claimPolicies
-const authority: SolanaAuthorityPermission = 'allButManageAuthority'
-void [config, input, generic, domain, persistedClaims, authority]
-void (null as unknown as SolanaPasskeyPermission)
-void (null as unknown as RemovedSolanaPermission)
+void [config, input, generic, domain, persistedClaims]

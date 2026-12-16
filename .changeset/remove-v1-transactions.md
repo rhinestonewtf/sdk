@@ -15,4 +15,6 @@ Set `useDevContracts: true` for submission. `waitForExecution` now takes the sub
 
 Remove `getTransactionMessages`, `signIntent`, `signAuthorizations`, account `deploy` and `setup`, `getIntentStatus`, `getAuthorityStatus`, and the v1 transaction, quote, proof and sponsorship approval types. Remove the extension-token callback from JWT configuration.
 
+Remove `addPasskey`, `removePasskey`, `addEcdsaKey`, `removeEcdsaKey` and the Swig authority-change types from `/solana`.
+
 UserOperations, `signMessage` and `signTypedData` remain available. When signing with a Smart Session, its chain must match the requested chain, including for entries in `signers.sessions`.

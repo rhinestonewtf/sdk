@@ -37,36 +37,9 @@ export function compressSec1PublicKey(publicKey: Hex): Hex | undefined {
   return bytesToHex(new Uint8Array([prefix, ...point.subarray(0, 32)]))
 }
 
-/** Whether `value` is a 33-byte SEC1-compressed key in lowercase hex. */
-export function isCompressedSec1PublicKey(value: unknown): value is Hex {
-  return typeof value === 'string' && /^0x0[23][0-9a-f]{64}$/u.test(value)
-}
-
-/** Whether `value` is hex of exactly 20 bytes: an EVM address, never a public key. */
-export function isEvmAddressLength(value: unknown): boolean {
-  return typeof value === 'string' && /^0x[0-9a-fA-F]{40}$/u.test(value)
-}
-
-/**
- * The canonical form of a secp256k1 public key — compressed, lowercase hex —
- * from 33-byte compressed, 65-byte uncompressed or 64-byte x‖y hex. An
- * uncompressed key must lie on secp256k1, since compressing drops the y that
- * would reveal a key from another curve; a compressed key is shape-checked
- * only. `undefined` when `value` is not such a key.
- */
-export function canonicalSecp256k1PublicKey(value: unknown): Hex | undefined {
-  if (typeof value !== 'string' || !HEX.test(value)) return undefined
-  const bytes = hexToBytes(value as Hex)
-  const point = uncompressedPoint(bytes)
-  if (point && !onCurve(CURVES.secp256k1, point)) return undefined
-  return compressSec1PublicKey(value as Hex)?.toLowerCase() as Hex | undefined
-}
-
 /**
  * The compressed, lowercase form of a public key that is a point on `curve`,
- * from 33-byte compressed, 65-byte uncompressed or 64-byte x‖y hex. Unlike
- * `canonicalSecp256k1PublicKey`, a compressed key is checked too. `undefined`
- * for any other shape and for a point off the curve.
+ * from 33-byte compressed, 65-byte uncompressed or 64-byte x‖y hex.
  */
 export function compressedCurvePoint(
   curve: keyof typeof CURVES,

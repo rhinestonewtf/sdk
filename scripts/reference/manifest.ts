@@ -296,30 +296,6 @@ export const manifest: Group[] = [
         source: './solana',
         callStyle: 'function',
       },
-      {
-        kind: 'symbol',
-        symbol: 'addPasskey',
-        source: './solana',
-        callStyle: 'function',
-      },
-      {
-        kind: 'symbol',
-        symbol: 'removePasskey',
-        source: './solana',
-        callStyle: 'function',
-      },
-      {
-        kind: 'symbol',
-        symbol: 'addEcdsaKey',
-        source: './solana',
-        callStyle: 'function',
-      },
-      {
-        kind: 'symbol',
-        symbol: 'removeEcdsaKey',
-        source: './solana',
-        callStyle: 'function',
-      },
     ],
   },
   {
