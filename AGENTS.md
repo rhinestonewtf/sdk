@@ -26,27 +26,6 @@ Docs: https://docs.rhinestone.dev/smart-wallet
 - Linting: Biome
 - Dependencies: viem (peer), @noble/curves and @scure/base (runtime), jose (optional peer for `jwt-server`)
 
-## Structure
-
-- `/src` - Main package source (`@rhinestone/sdk`); `src/package.json` is the published manifest
-- `/src/api` - Public facade: `RhinestoneSDK`, the `RhinestoneAccount` instance, composition, and queries
-- `/src/config` - Public config types and resolution to the internal invocation context
-- `/src/chains`, `/src/calls` - Chain catalog / CAIP-2 / tokens, and call resolution
-- `/src/accounts` - Smart account adapters (Safe, Kernel, Nexus, Startale, HCA, EOA)
-- `/src/modules` - Module planning and validators, including Smart Sessions
-- `/src/signing` - Signing plans, signers, execution and ERC-1271 signatures
-- `/src/execution` - Sponsored calls, submission, replacement and onchain tracking
-- `/src/transactions/user-operations` - ERC-4337 workflows
-- `/src/clients` - Ports and adapters for the orchestrator, RPC, bundler, and paymaster
-- `/src/actions` - Atomic account actions (ECDSA, passkeys, smart-sessions)
-- `/src/hypercore` - HyperCore order builders and Hyperliquid market reads (`@rhinestone/sdk/hypercore`)
-- `/src/solana`, `/src/evm` - VM-specific published barrels (`@rhinestone/sdk/solana`, `@rhinestone/sdk/evm`)
-- `/src/errors`, `/src/smart-sessions` - Published compatibility barrels
-- `/src/jwt-server` - Server-side JWT signer (Express-compatible middleware + Web handlers)
-- `/test` - Unit helpers, type tests and fork integration tests
-
-See [docs/architecture.md](docs/architecture.md) for how these fit together and the transaction flow.
-
 ## Docs
 
 - [Architecture](docs/architecture.md) — layering and transaction flow
@@ -82,6 +61,7 @@ Merging the promotion PR publishes nothing. It opens a Changesets `Release` PR, 
 
 ## Patterns
 
+- `src/package.json` is the published manifest.
 - Use viem types for addresses, chains, and hex values
 - Ordering and case conversion must never depend on the host locale — sort hex values with `compareHexValues` and use the default `.sort()` comparator or `toLowerCase`/`toUpperCase` elsewhere; `check:architecture` rejects `localeCompare`, `toLocale*Case`, and `Intl.Collator` in `src/`
 - Put project-scoped methods such as `getAppFeeBalances` on `RhinestoneSDK`. Put operations that require an account address, owners or onchain account state on `RhinestoneAccount`.
