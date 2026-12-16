@@ -68,7 +68,7 @@ if (mode === 'exports') {
   const sdk = new RhinestoneSDK({
     auth: { mode: 'apiKey', apiKey: 'version-probe' },
   })
-  await sdk.getIntentStatus('version-probe').catch(() => {})
+  await sdk.getAppFeeBalances().catch(() => {})
   if (!header) throw new Error('SDK made no versioned request')
   process.stdout.write(JSON.stringify(header))
 } else if (mode === 'compatibility-values') {

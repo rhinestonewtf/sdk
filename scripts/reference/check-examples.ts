@@ -216,66 +216,6 @@ export function assertPublicFixture(text: string): void {
   visit(source)
 }
 
-// TypeScript permits source-free unsponsored execution; published literal
-// examples must still satisfy the transaction's funding contract.
-export function assertExampleFunding(text: string): void {
-  const source = ts.createSourceFile(
-    'usage.ts',
-    text,
-    ts.ScriptTarget.Latest,
-    true,
-  )
-  function property(object: ts.ObjectLiteralExpression, name: string) {
-    return object.properties.find(
-      (entry) =>
-        entry.name &&
-        (ts.isIdentifier(entry.name) || ts.isStringLiteral(entry.name)) &&
-        entry.name.text === name,
-    )
-  }
-  function value(object: ts.ObjectLiteralExpression, name: string) {
-    const entry = property(object, name)
-    return entry && ts.isPropertyAssignment(entry)
-      ? entry.initializer
-      : undefined
-  }
-  function visit(node: ts.Node): void {
-    if (
-      ts.isCallExpression(node) &&
-      ts.isPropertyAccessExpression(node.expression) &&
-      node.expression.name.text === 'prepareTransaction'
-    ) {
-      const input = node.arguments[0]
-      if (input && ts.isObjectLiteralExpression(input)) {
-        if (property(input, 'chain') || property(input, 'calls'))
-          throw new Error('Obsolete transaction envelope in Usage')
-        const destination = value(input, 'destination')
-        if (destination && ts.isObjectLiteralExpression(destination)) {
-          if (property(destination, 'authority')) {
-            if (property(input, 'sponsored'))
-              throw new Error('Authority inputs have intrinsic sponsorship')
-          } else if (property(destination, 'token')) {
-            if (!property(input, 'source') || property(input, 'sponsored'))
-              throw new Error(
-                'Delivery example requires an explicit source and no sponsorship',
-              )
-          } else if (
-            property(destination, 'calls') &&
-            !property(input, 'source') &&
-            value(input, 'sponsored')?.kind !== ts.SyntaxKind.TrueKeyword
-          ) {
-            throw new Error(
-              'Source-free execution example requires sponsorship',
-            )
-          }
-        }
-      }
-    }
-    ts.forEachChild(node, visit)
-  }
-  visit(source)
-}
-
 function mdxFiles(directory: string, trail = ''): string[] {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) =>
     entry.isDirectory()
@@ -507,7 +447,6 @@ export async function main(): Promise<void> {
         )
         const text = `${prefix}${block.text}${fixture.assertions ?? ''}\n`
         assertPublicFixture(text)
-        assertExampleFunding(block.text)
         writeFileSync(file, text)
         locations.set(file, {
           page,

@@ -16,12 +16,7 @@ export type SymbolEntry = {
   // A container resolves in the module that exports it.
   source: string
   // Owning interface/class for instance methods.
-  container?:
-    | 'RhinestoneAccountBase'
-    | 'ManagedTransactionAccount'
-    | 'ManagedEvmAccount'
-    | 'SolanaStandaloneAccount'
-    | 'RhinestoneSDK'
+  container?: 'RhinestoneAccountBase' | 'ManagedEvmAccount' | 'RhinestoneSDK'
   // How the symbol is reached, for the Import/Usage section.
   callStyle:
     | 'function'
@@ -43,22 +38,9 @@ export type Group = {
 
 export type Node = Group | SymbolEntry
 
-const transactionMethods = new Set([
-  'prepareTransaction',
-  'getTransactionMessages',
-  'signTransaction',
-  'assembleTransaction',
-  'signAuthorizations',
-  'submitTransaction',
-])
-
 const accountMethod = (symbol: string, experimental = false): SymbolEntry => {
   const container =
-    symbol === 'getAddress'
-      ? 'RhinestoneAccountBase'
-      : transactionMethods.has(symbol)
-        ? 'ManagedTransactionAccount'
-        : 'ManagedEvmAccount'
+    symbol === 'getAddress' ? 'RhinestoneAccountBase' : 'ManagedEvmAccount'
   return {
     kind: 'symbol',
     symbol,
@@ -117,13 +99,6 @@ export const manifest: Group[] = [
       },
       {
         kind: 'symbol',
-        symbol: 'getIntentStatus',
-        source: '.',
-        container: 'RhinestoneSDK',
-        callStyle: 'sdkMethod',
-      },
-      {
-        kind: 'symbol',
         symbol: 'splitIntents',
         source: '.',
         container: 'RhinestoneSDK',
@@ -160,17 +135,7 @@ export const manifest: Group[] = [
         kind: 'group',
         group: 'Deployment',
         items: [
-          accountMethod('deploy'),
-          {
-            kind: 'symbol',
-            symbol: 'deploy',
-            source: './solana',
-            container: 'SolanaStandaloneAccount',
-            callStyle: 'accountMethod',
-            title: 'deploy (Solana)',
-          },
           accountMethod('isDeployed'),
-          accountMethod('setup'),
           accountMethod('getInitData'),
           accountMethod('signEip7702InitData'),
         ],
@@ -182,13 +147,6 @@ export const manifest: Group[] = [
           accountMethod('prepareExecution'),
           accountMethod('signExecution'),
           accountMethod('submitExecution'),
-          accountMethod('prepareTransaction'),
-          accountMethod('getTransactionMessages'),
-          accountMethod('signTransaction'),
-          accountMethod('assembleTransaction'),
-          accountMethod('signAuthorizations'),
-          accountMethod('signIntent'),
-          accountMethod('submitTransaction'),
         ],
       },
       {
@@ -266,7 +224,6 @@ export const manifest: Group[] = [
           action('enable', './actions/recovery'),
           // These return an array of calls that must each be sent as its own
           // UserOperation, so they are plain functions rather than `action`s
-          // wrapped in a single prepareTransaction `calls`.
           {
             kind: 'symbol',
             symbol: 'recoverEcdsaOwnership',
@@ -362,13 +319,6 @@ export const manifest: Group[] = [
         symbol: 'removeEcdsaKey',
         source: './solana',
         callStyle: 'function',
-      },
-      {
-        kind: 'symbol',
-        symbol: 'getAuthorityStatus',
-        source: './solana',
-        container: 'SolanaStandaloneAccount',
-        callStyle: 'accountMethod',
       },
     ],
   },
