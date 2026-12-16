@@ -1,14 +1,15 @@
 import { formatCaip2 } from '../../chains/caip2'
 import type { ResolvedSdkConfig } from '../../config/resolved'
-import type { OrchestratorAuthPort } from './auth'
-import { createOrchestratorAuth } from './auth'
-import { ChainCatalog, parseChains } from './chain-catalog'
 import {
   type FetchPort,
   fetchOrchestratorJson,
   resolveOrchestratorUrl,
-  toOrchestratorError,
-} from './fetch'
+} from '../http/fetch'
+import { SDK_VERSION } from '../http/version'
+import type { OrchestratorAuthPort } from './auth'
+import { createOrchestratorAuth } from './auth'
+import { ChainCatalog, parseChains } from './chain-catalog'
+import { toOrchestratorError } from './errors'
 import {
   mapIntentRequestToWire,
   mapIntentStatusFromWire,
@@ -24,8 +25,6 @@ import { assertSponsorshipApproval } from './sponsorship-approval'
 import type { OrchestratorQuoteContext } from './types'
 import type { WireChainsResponse } from './wire'
 
-const SDK_VERSION = '4.0.0-dev.0'
-export { SDK_VERSION }
 const API_VERSION = '2026-09.caucasus'
 // Bounds how long a killed layer or pulled settlement address stays pinnable.
 const CHAIN_CATALOG_TTL_MS = 10 * 60 * 1000

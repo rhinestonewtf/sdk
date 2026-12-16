@@ -19,11 +19,11 @@ import {
   removePasskey,
 } from '../actions/solana'
 import { solanaDevnet } from '../chains/non-evm'
+import { ValidationError } from '../clients/http/errors'
 import {
   parseErrorEnvelope,
   SolanaAccountNotCreatedError,
   SolanaAuthorityChangeRefusedError,
-  ValidationError,
 } from '../clients/orchestrator/errors'
 import type {
   SigningPayload,

@@ -18,10 +18,8 @@ import {
   solanaDevnet,
   solanaMainnet,
 } from '../../chains/non-evm'
-import {
-  parseErrorEnvelope,
-  ValidationError,
-} from '../../clients/orchestrator/errors'
+import { ValidationError } from '../../clients/http/errors'
+import { parseErrorEnvelope } from '../../clients/orchestrator/errors'
 import type {
   IntentAccountView,
   QuotePlan,

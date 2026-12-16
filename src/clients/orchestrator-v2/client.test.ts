@@ -1,19 +1,19 @@
 import { describe, expect, test, vi } from 'vitest'
 import { resolveSdkConfig } from '../../config/resolve'
+import { isRetryable } from '../../errors'
 import { version } from '../../package.json'
-import { createOrchestratorAuth } from '../orchestrator/auth'
+import { createHttpAuth } from '../http/auth'
 import {
   ConflictError,
   ForbiddenError,
   InternalServerError,
   isConnectionError,
-  isRetryable,
   OrchestratorError,
   RateLimitedError,
   UnauthorizedError,
   ValidationError,
-} from '../orchestrator/errors'
-import type { FetchPort } from '../orchestrator/fetch'
+} from '../http/errors'
+import type { FetchPort } from '../http/fetch'
 import {
   createConfiguredOrchestratorV2Client,
   createOrchestratorV2Client,
@@ -44,7 +44,7 @@ function created(body: unknown = { intentId: '42' }, init?: ResponseInit) {
 function client(fetch: FetchPort) {
   return createOrchestratorV2Client({
     url: 'https://orchestrator-v2.example',
-    auth: createOrchestratorAuth({ kind: 'api-key', apiKey: 'secret' }),
+    auth: createHttpAuth({ kind: 'api-key', apiKey: 'secret' }),
     headers: { 'x-custom': 'value' },
     fetch,
   })
@@ -96,7 +96,7 @@ describe('orchestrator-v2 client', () => {
     const fetch = vi.fn(async () => created())
     const jwtClient = createOrchestratorV2Client({
       url: 'https://orchestrator-v2.example/',
-      auth: createOrchestratorAuth({ kind: 'jwt', accessToken }),
+      auth: createHttpAuth({ kind: 'jwt', accessToken }),
       fetch,
     })
 
@@ -116,7 +116,7 @@ describe('orchestrator-v2 client', () => {
     const fetch = vi.fn(async () => created())
     const jwtClient = createOrchestratorV2Client({
       url: 'https://orchestrator-v2.example',
-      auth: createOrchestratorAuth({ kind: 'jwt', accessToken }),
+      auth: createHttpAuth({ kind: 'jwt', accessToken }),
       fetch,
     })
 

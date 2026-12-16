@@ -1,5 +1,5 @@
 import type { TypedDataDefinition, TypedDataParameter } from 'viem'
-import { ValidationError } from '../../clients/orchestrator/errors'
+import { ValidationError } from '../../clients/http/errors'
 import type { SigningRequest } from '../../clients/orchestrator/public'
 import type {
   OrchestratorExecutionQuote,

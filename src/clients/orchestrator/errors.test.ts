@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
+import { ConflictError, ValidationError } from '../http/errors'
 import {
-  ConflictError,
   InsufficientSponsorBalanceError,
   isInsufficientSponsorBalance,
   isSolanaAccountAlreadyCreated,
@@ -15,7 +15,6 @@ import {
   SolanaAuthorityChangeRefusedError,
   SponsorLimitExceededError,
   UnprocessableContentError,
-  ValidationError,
 } from './errors'
 
 describe('parseErrorEnvelope Solana account errors', () => {

@@ -1,8 +1,8 @@
 import type { ResolvedAuth } from '../../config/resolved'
+import { createHttpAuth, type HttpAuthPort } from '../http/auth'
 import type { SerializedIntentInput } from './public'
 
-export interface OrchestratorAuthPort {
-  readonly getHeaders: () => Promise<Readonly<Record<string, string>>>
+export interface OrchestratorAuthPort extends HttpAuthPort {
   /**
    * Whether a quote with this sponsorship flag would carry an intent-scoped
    * grant, so the caller can check the approval input binds the body first.
@@ -17,28 +17,21 @@ export interface OrchestratorAuthPort {
 export function createOrchestratorAuth(
   auth: ResolvedAuth,
 ): OrchestratorAuthPort {
+  const { getHeaders } = createHttpAuth(auth)
   if (auth.kind === 'api-key') {
-    const headers = Object.freeze({ 'x-api-key': auth.apiKey })
     return {
-      getHeaders: async () => headers,
+      getHeaders,
       requestsIntentExtension: () => false,
-      getQuoteHeaders: async () => headers,
+      getQuoteHeaders: getHeaders,
     }
   }
 
-  const accessToken = async (): Promise<string> =>
-    typeof auth.accessToken === 'function'
-      ? await auth.accessToken()
-      : auth.accessToken
-  const headers = async (): Promise<Record<string, string>> => ({
-    Authorization: `Bearer ${await accessToken()}`,
-  })
   return {
-    getHeaders: headers,
+    getHeaders,
     requestsIntentExtension: (sponsored) =>
       sponsored && auth.getIntentExtensionToken !== undefined,
     getQuoteHeaders: async (intentInput, sponsored) => ({
-      ...(await headers()),
+      ...(await getHeaders()),
       ...(sponsored && auth.getIntentExtensionToken
         ? {
             'X-Intent-Extension': `Bearer ${await auth.getIntentExtensionToken(intentInput)}`,

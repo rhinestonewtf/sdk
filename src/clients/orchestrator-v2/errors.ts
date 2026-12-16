@@ -6,8 +6,8 @@ import {
   RateLimitedError,
   UnauthorizedError,
   ValidationError,
-} from '../orchestrator/errors'
-import type { OrchestratorErrorResponse } from '../orchestrator/fetch'
+} from '../http/errors'
+import type { OrchestratorErrorResponse } from '../http/fetch'
 import type { WireErrorCode, WireErrorEnvelope } from './wire'
 
 interface ErrorParams {

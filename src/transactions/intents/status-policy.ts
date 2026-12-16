@@ -1,9 +1,9 @@
 import {
   isConnectionError,
   isRateLimited,
-  isRetryable,
   RateLimitedError,
-} from '../../clients/orchestrator/errors'
+} from '../../clients/http/errors'
+import { isRetryable } from '../../clients/orchestrator/errors'
 import type { OrchestratorIntentStatus } from '../../clients/orchestrator/types'
 import type { IntentStatus } from './types'
 
