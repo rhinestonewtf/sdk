@@ -61,6 +61,65 @@ describe('architecture rules', () => {
     expect(violations.map(({ rule }) => rule)).toContain('workflow-isolation')
   })
 
+  test('keeps the orchestrator-v2 path off the v1 client and intent workflow', () => {
+    for (const from of [
+      'src/execution/operation.ts',
+      'src/clients/orchestrator-v2/client.ts',
+      'src/clients/http/fetch.ts',
+    ]) {
+      for (const to of [
+        'src/clients/orchestrator/errors.ts',
+        'src/transactions/intents/types.ts',
+      ]) {
+        expect(
+          analyzeArchitecture(graph([{ from, to, typeOnly: true }])).map(
+            ({ rule }) => rule,
+          ),
+        ).toContain('orchestrator-v2-isolation')
+      }
+    }
+
+    expect(
+      analyzeArchitecture(
+        graph([
+          {
+            from: 'src/clients/orchestrator/client.ts',
+            to: 'src/clients/http/fetch.ts',
+            typeOnly: false,
+          },
+          {
+            from: 'src/execution/submission.ts',
+            to: 'src/clients/orchestrator-v2/port.ts',
+            typeOnly: true,
+          },
+        ]),
+      ),
+    ).toEqual([])
+  })
+
+  test('isolates the execution workflow', () => {
+    const rules = (from: string, to: string, typeOnly = false) =>
+      analyzeArchitecture(graph([{ from, to, typeOnly }])).map(
+        ({ rule }) => rule,
+      )
+
+    expect(
+      rules(
+        'src/transactions/intents/prepare.ts',
+        'src/execution/operation.ts',
+      ),
+    ).toContain('workflow-isolation')
+    expect(
+      rules('src/signing/plan.ts', 'src/execution/operation.ts'),
+    ).toContain('layer-direction')
+    expect(
+      rules('src/execution/types.ts', 'src/config/account.ts', true),
+    ).toEqual([])
+    expect(
+      rules('src/execution/account.ts', 'src/config/account.ts', true),
+    ).toContain('layer-direction')
+  })
+
   test('rejects implementation files at the transactions namespace root', () => {
     const violations = analyzeArchitecture({
       files: ['src/transactions/index.ts'],
