@@ -28,10 +28,15 @@ Deposits have their own integration: see the [docs](https://docs.rhinestone.dev/
 
 Each push to `v4` publishes a private `@rhinestonewtf/sdk` build to GitHub Packages. Only Rhinestone organization members can install it. Find the exact version in the summary of the [Dev package](https://github.com/rhinestonewtf/sdk/actions/workflows/dev-package.yaml) run.
 
-Add the registry to your project's `.npmrc`:
+Map the scope in your project's `.npmrc`:
 
 ```ini
 @rhinestonewtf:registry=https://npm.pkg.github.com
+```
+
+Add the token line to your user `~/.npmrc`. pnpm 11 ignores `${…}` placeholders in a project `.npmrc`:
+
+```ini
 //npm.pkg.github.com/:_authToken=${GITHUB_PACKAGES_TOKEN}
 ```
 
