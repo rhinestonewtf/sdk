@@ -1,8 +1,9 @@
 import { ORCHESTRATOR_V2_URLS } from '../../src/clients/orchestrator-v2/client'
+import type { WireIntentRequest } from '../../src/clients/orchestrator-v2/wire'
 
 type FakeIntentRequest = {
   readonly headers: Headers
-  readonly body: { readonly intentId: string }
+  readonly body: WireIntentRequest
 }
 
 type Responder = (
