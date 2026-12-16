@@ -8,6 +8,11 @@ const workflow = readFileSync(
   resolve(root, '.github/workflows/release.yaml'),
   'utf8',
 )
+const devWorkflow = readFileSync(
+  resolve(root, '.github/workflows/dev-package.yaml'),
+  'utf8',
+)
+const githubPackages = 'https://npm.pkg.github.com'
 
 const mainRef = "github.ref == 'refs/heads/main'"
 const releaseRef = "github.ref == 'refs/heads/release'"
@@ -88,5 +93,40 @@ describe('SDK release workflow', () => {
       `- name: Use OIDC-capable npm\n        if: ${mainRef} || ${noChangesets}`,
     )
     expect(workflow).toContain('id-token: write')
+  })
+})
+
+describe('SDK v4 dev package workflow', () => {
+  it('publishes only from v4', () => {
+    expect(devWorkflow).toContain(
+      'on:\n  push:\n    branches:\n      - v4\n  workflow_dispatch:\n',
+    )
+    expect(devWorkflow).toContain("if: github.ref == 'refs/heads/v4'")
+  })
+
+  it('publishes a private GitHub Packages build and never npm', () => {
+    expect(devWorkflow).toContain(
+      'permissions:\n      contents: read\n      packages: write\n',
+    )
+    expect(devWorkflow).not.toContain('id-token')
+    expect(devWorkflow).not.toContain('registry.npmjs.org')
+    expect(devWorkflow).not.toContain('changeset publish')
+    expect(devWorkflow).toContain(
+      `npm pkg set name=@rhinestonewtf/sdk "version=\${version}" publishConfig.registry=${githubPackages}`,
+    )
+    expect(devWorkflow).toContain(
+      `run: npm publish --registry ${githubPackages} --tag dev`,
+    )
+  })
+
+  it('tests before stamping and publishing', () => {
+    const order = [
+      'run: bun run test',
+      'npm pkg delete private',
+      'run: bun run build',
+      'npm publish',
+    ].map((step) => devWorkflow.indexOf(step))
+    expect(order.every((index) => index >= 0)).toBe(true)
+    expect(order).toEqual([...order].sort((a, b) => a - b))
   })
 })

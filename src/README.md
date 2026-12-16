@@ -1,6 +1,6 @@
 # Rhinestone SDK
 
-> **SDK v4 is for local development only.** We are building support for orchestrator-v2. Do not publish these builds or use them in production. Use SDK v3 for orchestrator v1.
+> **SDK v4 is for internal development only.** We are building support for orchestrator-v2. Builds are private to Rhinestone organization members. Do not publish them to npm or use them in production. Use SDK v3 for orchestrator v1.
 
 Rhinestone is self-custodial stablecoin infrastructure for fintechs. Give users an account they control, help them fund it, and move value across chains, tokens, and currencies through one integration. This SDK covers two of its products:
 
@@ -24,20 +24,25 @@ Deposits have their own integration: see the [docs](https://docs.rhinestone.dev/
 
 - **Sponsorship** - Subsidize gas, bridge, and swap fees for users by depositing USDC on Base. Applies across all supported chains. [Learn more](https://docs.rhinestone.dev/smart-wallet/gas-sponsorship/overview)
 
-## Local v4 installation
+## Installing a v4 development build
 
-From a checkout of the `v4` branch:
+Each push to `v4` publishes a private `@rhinestonewtf/sdk` build to GitHub Packages. Only Rhinestone organization members can install it. Find the exact version in the summary of the [Dev package](https://github.com/rhinestonewtf/sdk/actions/workflows/dev-package.yaml) run.
 
-```bash
-bun install --frozen-lockfile
-bun run pack:dev
+Add the registry to your project's `.npmrc`:
+
+```ini
+@rhinestonewtf:registry=https://npm.pkg.github.com
+//npm.pkg.github.com/:_authToken=${GITHUB_PACKAGES_TOKEN}
 ```
 
-Install the tarball from `.artifacts/` in your development project:
+Install it with a token that has `read:packages`. The alias keeps it beside SDK v3:
 
 ```bash
-npm install --no-save viem /path/to/sdk/.artifacts/rhinestone-sdk-4.0.0-dev.0.tgz
+gh auth refresh -h github.com -s read:packages
+GITHUB_PACKAGES_TOKEN="$(gh auth token)" npm install viem @rhinestone/sdk-v4@npm:@rhinestonewtf/sdk@<version>
 ```
+
+To test unpublished changes, run `bun run pack:dev` on a `v4` checkout and install the tarball from `.artifacts/`.
 
 ## Authentication
 

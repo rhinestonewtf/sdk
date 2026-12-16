@@ -1,0 +1,67 @@
+name: Dev package
+
+on:
+  push:
+    branches:
+      - v4
+  workflow_dispatch:
+
+concurrency: ${{ github.workflow }}-${{ github.ref }}
+
+jobs:
+  publish:
+    name: Publish private v4 build
+    if: github.ref == 'refs/heads/v4'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Check out the repo
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+
+      - name: Setup Node for GitHub Packages
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24"
+          registry-url: https://npm.pkg.github.com
+          scope: "@rhinestonewtf"
+
+      - name: Install the npm dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Test
+        run: bun run test
+
+      - name: Stamp the private package
+        working-directory: src
+        run: |
+          version="4.0.0-dev-$(date -u +%Y%m%d%H%M%S)-${GITHUB_SHA}"
+          npm pkg delete private
+          npm pkg set name=@rhinestonewtf/sdk "version=${version}" publishConfig.registry=https://npm.pkg.github.com
+          echo "SDK_DEV_VERSION=${version}" >> "$GITHUB_ENV"
+
+      - name: Build
+        run: bun run build
+
+      - name: Publish to GitHub Packages
+        working-directory: src
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npm publish --registry https://npm.pkg.github.com --tag dev
+
+      - name: Verify and summarize
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          npm view "@rhinestonewtf/sdk@${SDK_DEV_VERSION}" version --registry https://npm.pkg.github.com
+          {
+            echo "Published \`@rhinestonewtf/sdk@${SDK_DEV_VERSION}\` to GitHub Packages."
+            echo
+            echo '```bash'
+            echo "npm install @rhinestone/sdk-v4@npm:@rhinestonewtf/sdk@${SDK_DEV_VERSION}"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
