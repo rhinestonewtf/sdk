@@ -14,25 +14,20 @@ graph TD
 
   Compose --> Intents[transactions/intents/]
   Compose --> UserOps[transactions/user-operations/]
-  Compose --> Execution[execution/]
   Compose --> Direct[api/direct-signing.ts]
 
   Intents --> Signing[signing/]
   UserOps --> Signing
-  Execution --> Signing
   Direct --> Signing
 
   Intents --> Accounts[accounts/<br/>Safe · Kernel · Nexus · Startale · HCA · EOA]
   Accounts --> Modules[modules/<br/>validators · Smart Sessions]
   Intents --> Orch[clients/orchestrator/]
-  Execution --> OrchV2[clients/orchestrator-v2/]
   UserOps --> Bundler[clients/bundler/ + paymaster/]
   Compose --> Rpc[clients/rpc/]
-  Orch --> Http[clients/http/]
-  OrchV2 --> Http
 
   Orch -->|HTTP| API[(Rhinestone Orchestrator API)]
-  OrchV2 -->|HTTP| APIV2[(Orchestrator v2)]
+  OrchV2[clients/orchestrator-v2/] -->|HTTP| APIV2[(Orchestrator v2)]
 ```
 
 ## Layering
@@ -62,8 +57,6 @@ enforced by `scripts/architecture/check.ts`:
   preparation, submission, and status; they share account materialization, call
   resolution, signing, chain data, and narrow client ports through the
   subsystems above.
-- **`execution/`** — the orchestrator-v2 execution workflow, beside `intents/`
-  and `user-operations/`.
 - **`clients/`** — ports and adapters for the orchestrator, RPC, bundler, and
   paymaster. Domain and workflow code imports only the stable `port.ts`,
   `types.ts`, `errors.ts`, and `public.ts` boundaries; concrete clients are
@@ -547,8 +540,8 @@ Same-chain sponsored calls are signed locally without a quote:
 `prepareExecution` → `signExecution` → `submitExecution` → `waitForExecution`.
 Submission accepts only this account's unchanged `signExecution` result,
 records the latest block and posts the call to orchestrator-v2 as a single EVM
-leg. Only development has an orchestrator-v2
-host; production is refused before any request.
+leg. Only development has an orchestrator-v2 host; production is refused before
+any request.
 
 Waiting scans `IntentExecuted(account, nonce)` from the executor through the
 SDK's RPC provider, in 1000-block ranges from the recorded block to the latest
