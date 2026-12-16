@@ -7,10 +7,8 @@ import type {
   IntentExecutorOperationInput,
   PreparedIntentExecutorOperation,
 } from './operation'
-import type {
-  SignedIntentExecution,
-  SubmittedIntentExecution,
-} from './submission'
+import type { SignedIntentExecution } from './submission'
+import type { SubmittedIntentExecution } from './tracking'
 import {
   type ExecutionInput,
   type ExecutionReceipt,
