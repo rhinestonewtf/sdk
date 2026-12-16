@@ -23,6 +23,11 @@ export interface IntentExecutionContext {
   readonly clock: {
     readonly now: () => number
     readonly sleep: (milliseconds: number) => Promise<void>
+    readonly timeout: <T>(
+      promise: Promise<T>,
+      milliseconds: number,
+      error: () => Error,
+    ) => Promise<T>
   }
 }
 
@@ -48,6 +53,7 @@ const BLOCK_RANGE = 1_000n
 const POLL_INTERVAL_MS = 1_000
 const WAIT_TIMEOUT_MS = 180_000
 const REPLACEMENT_TIMEOUT_MS = 3_600_000
+const MAX_TIMER_MS = 2_147_483_647
 
 export async function submitIntentExecution(
   context: IntentExecutionContext,
@@ -179,6 +185,23 @@ async function finalizedExpiry(
 }
 
 async function trackExecution(
+  context: Pick<IntentExecutionContext, 'executor' | 'rpc' | 'clock'>,
+  execution: SubmittedIntentExecution,
+  timeout: number,
+): Promise<ExecutionOutcome> {
+  const polling = pollExecution(context, execution, timeout)
+  const limit = timeout > 0 ? timeout : 0
+  if (limit > MAX_TIMER_MS) return polling
+  const timedOut = new Error()
+  return context.clock
+    .timeout(polling, limit, () => timedOut)
+    .catch((error: unknown) => {
+      if (error === timedOut) return { status: 'timeout' } as const
+      throw error
+    })
+}
+
+async function pollExecution(
   context: Pick<IntentExecutionContext, 'executor' | 'rpc' | 'clock'>,
   execution: SubmittedIntentExecution,
   timeout: number,

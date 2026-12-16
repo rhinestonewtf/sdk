@@ -49,6 +49,27 @@ export class IntentSubmissionFailedError extends OrchestratorError {
   }
 }
 
+/** Check for an intent orchestrator-v2 refused without storing it. */
+export function isIntentRejectedError(
+  error: unknown,
+): error is IntentRejectedError {
+  return error instanceof IntentRejectedError
+}
+
+/** Check for an intent ID orchestrator-v2 already holds. */
+export function isIntentIdConflictError(
+  error: unknown,
+): error is IntentIdConflictError {
+  return error instanceof IntentIdConflictError
+}
+
+/** Check for an intent orchestrator-v2 stored but could not forward. */
+export function isIntentSubmissionFailedError(
+  error: unknown,
+): error is IntentSubmissionFailedError {
+  return error instanceof IntentSubmissionFailedError
+}
+
 export function parseOrchestratorV2Error(
   response: OrchestratorErrorResponse,
 ): OrchestratorError {

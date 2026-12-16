@@ -57,6 +57,9 @@ import {
   IntentIdConflictError,
   IntentRejectedError,
   IntentSubmissionFailedError,
+  isIntentIdConflictError,
+  isIntentRejectedError,
+  isIntentSubmissionFailedError,
 } from '../clients/orchestrator-v2/errors'
 import {
   HyperCoreError,
@@ -177,6 +180,9 @@ export {
   IntentIdConflictError,
   IntentRejectedError,
   IntentSubmissionFailedError,
+  isIntentIdConflictError,
+  isIntentRejectedError,
+  isIntentSubmissionFailedError,
   InternalServerError,
   KeyScopeDeniedError,
   NotFoundError,

@@ -36,11 +36,13 @@ import { signingPasskey } from '../../test/utils/passkeys'
 import {
   ExecutionExpiredError,
   IntentIdConflictError,
-  IntentRejectedError,
   IntentSubmissionFailedError,
   InternalServerError,
   isCallValueNotSupportedError,
   isExecutionExpiredError,
+  isIntentIdConflictError,
+  isIntentRejectedError,
+  isIntentSubmissionFailedError,
   isInvalidOperationExpiryError,
   isWaitForExecutionTimeoutError,
   UnsupportedAccountCapabilityError,
@@ -499,6 +501,7 @@ describe('submission and onchain tracking', () => {
     finalized: Head
     logs: ExecutedLog[]
     onHead?: (tag: 'latest' | 'finalized') => void
+    stalled?: boolean
   }
 
   function block({ number, timestamp }: Head) {
@@ -561,6 +564,7 @@ describe('submission and onchain tracking', () => {
     const responses: Record<string, unknown> = {
       eth_getCode: '0x6000',
       eth_getBlockByNumber: ([tag]: readonly unknown[]) => {
+        if (chain.stalled) return new Promise(() => {})
         const blockTag = tag === 'finalized' ? 'finalized' : 'latest'
         chain.onHead?.(blockTag)
         return block(chain[blockTag])
@@ -783,6 +787,18 @@ describe('submission and onchain tracking', () => {
     expect(error.message).toContain('Call `waitForExecution` again')
   })
 
+  test('bounds stalled RPC reads by the wait timeout', async () => {
+    const { account, chain, sign } = await tracked()
+    const submitted = await account.submitExecution(await sign())
+    chain.stalled = true
+    const started = Date.now()
+    const error = await account
+      .waitForExecution(submitted, { timeout: 50 })
+      .catch((reason) => reason)
+    expect(isWaitForExecutionTimeoutError(error)).toBe(true)
+    expect(Date.now() - started).toBeLessThan(1_000)
+  })
+
   test('cannot declare expiry when the log query fails', async () => {
     const { account, chain, sign } = await tracked({
       errors: { eth_getLogs: { code: -32602, message: 'logs unavailable' } },
@@ -809,7 +825,7 @@ describe('submission and onchain tracking', () => {
       const error = await account
         .submitExecution(await sign(), { replace })
         .catch((reason) => reason)
-      expect(error).toBeInstanceOf(IntentRejectedError)
+      expect(isIntentRejectedError(error)).toBe(true)
       expect(error).toMatchObject({ reason: code, statusCode: status })
       expect(replace).not.toHaveBeenCalled()
       expect(logRanges()).toEqual([])
@@ -836,6 +852,7 @@ describe('submission and onchain tracking', () => {
       .submitExecution(await sign(), { replace })
       .catch((reason) => reason)
     expect(error).toBeInstanceOf(type)
+    expect(isIntentIdConflictError(error)).toBe(type === IntentIdConflictError)
     expect(replace).not.toHaveBeenCalled()
     expect(orchestrator.requests).toHaveLength(1)
     expect(logRanges()).toEqual([])
@@ -939,9 +956,10 @@ describe('submission and onchain tracking', () => {
     chain.latest = afterExpiry(signed)
     chain.finalized = afterExpiry(signed)
     const replace = vi.fn(sign)
-    await expect(
-      account.submitExecution(signed, { replace }),
-    ).rejects.toBeInstanceOf(IntentSubmissionFailedError)
+    const error = await account
+      .submitExecution(signed, { replace })
+      .catch((reason) => reason)
+    expect(isIntentSubmissionFailedError(error)).toBe(true)
     expect(replace).toHaveBeenCalledOnce()
     expect(orchestrator.requests).toHaveLength(2)
   })

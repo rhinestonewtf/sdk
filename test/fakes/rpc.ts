@@ -33,15 +33,20 @@ export async function createFakeRpc(options: FakeRpcOptions): Promise<FakeRpc> {
   const server = createServer((request, response) => {
     const chunks: Buffer[] = []
     request.on('data', (chunk) => chunks.push(Buffer.from(chunk)))
-    request.on('end', () => {
+    request.on('end', async () => {
       const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as
         | JsonRpcRequest
         | JsonRpcRequest[]
       const batch = Array.isArray(body) ? body : [body]
-      const results = batch.map((entry) => {
-        requests.push(entry)
-        return handleRequest(entry, options)
-      })
+      const results = await Promise.all(
+        batch.map(async (entry) => {
+          requests.push(entry)
+          const reply = handleRequest(entry, options)
+          return 'result' in reply
+            ? { ...reply, result: await reply.result }
+            : reply
+        }),
+      )
       response.writeHead(200, { 'content-type': 'application/json' })
       response.end(JSON.stringify(Array.isArray(body) ? results : results[0]))
     })
@@ -59,6 +64,7 @@ export async function createFakeRpc(options: FakeRpcOptions): Promise<FakeRpc> {
     close: () =>
       new Promise<void>((resolve, reject) => {
         server.close((error) => (error ? reject(error) : resolve()))
+        server.closeAllConnections()
       }),
   }
 }
