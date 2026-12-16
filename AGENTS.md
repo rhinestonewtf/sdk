@@ -63,7 +63,7 @@ Keep these in sync with the code — update the relevant doc in the same PR as a
 The SDK uses the following development and maintenance branches:
 
 - `main` — **v3** development; snapshots publish under `@dev`
-- `v4` — **v4** development against orchestrator-v2; snapshots publish under `@next`. It never promotes to `release`; it replaces `main` at the v4 cutover
+- `v4` — **internal development only** while we build orchestrator-v2 support. Pushes publish private `@rhinestonewtf/sdk` builds to GitHub Packages for organization members. Never publish v4 to npm or promote it to `release`. It replaces `main` at cutover.
 - `release` — stable **v3** releases; publishes to `@latest`
 - `v2` — **v2** maintenance; its publishing and release normalization are owned by RHI-8326
 - `v1` — production releases for the legacy **v1** SDK
@@ -76,7 +76,7 @@ Where to open PRs:
 - **v2 maintenance** → target `v2`
 - **v1 fixes** → target `v1`
 
-Only `main` publishes `@dev` snapshots and only `v4` publishes `@next` snapshots. Pin the exact snapshot version or use an explicit local checkout when a specific SDK generation is required. The checked-in local candidate identity is `3.0.0-rc.0`; ordinary Changesets versioning consumes the pending release notes once and produces exactly `3.0.0` for stable publication.
+Pin an exact `@dev` snapshot for v3 and an exact `@rhinestonewtf/sdk` build for v4.
 
 After a changeset reaches `main`, a successful `@dev` publish opens one `main` → `release` promotion PR. Before starting a v3 release, freeze/lock the historical `solana` branch and reconcile every queued or in-flight publisher so it cannot race the `main` snapshot. Pushes to `release` and `v1` run their production release workflows.
 
