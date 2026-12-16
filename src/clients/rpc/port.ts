@@ -25,7 +25,7 @@ export interface RpcPort {
   readonly forChain: (chain: EvmChainReference) => RpcReadPort
 }
 
-export interface IntentExecutionPort {
+export interface IntentExecutionReadPort {
   readonly getHead: (blockTag: 'latest' | 'finalized') => Promise<{
     readonly number: bigint
     readonly timestamp: bigint
@@ -37,4 +37,8 @@ export interface IntentExecutionPort {
     readonly fromBlock: bigint
     readonly toBlock: bigint
   }) => Promise<Hash | undefined>
+}
+
+export interface IntentExecutionPort {
+  readonly forChain: (chain: EvmChainReference) => IntentExecutionReadPort
 }

@@ -6,7 +6,12 @@ import {
 } from 'viem'
 import { getChainById } from '../../chains/catalog'
 import type { EvmChainReference } from '../../chains/types'
-import type { IntentExecutionPort, RpcReadPort } from './port'
+import type {
+  IntentExecutionPort,
+  IntentExecutionReadPort,
+  RpcPort,
+  RpcReadPort,
+} from './port'
 import { createRpcTransport } from './transport'
 import type { ContractRead, RpcProvider } from './types'
 
@@ -17,7 +22,7 @@ const intentExecuted = parseAbiItem(
 export function createRpcReadPort(
   chain: Chain,
   provider: RpcProvider,
-): RpcReadPort & IntentExecutionPort {
+): RpcReadPort & IntentExecutionReadPort {
   const client = createPublicClient({
     chain,
     transport: createRpcTransport(chain.id, provider),
@@ -97,8 +102,10 @@ export function createRpcReadPort(
   }
 }
 
-export function createRpcPort(provider: RpcProvider) {
-  const readers = new Map<number, RpcReadPort & IntentExecutionPort>()
+export function createRpcPort(
+  provider: RpcProvider,
+): RpcPort & IntentExecutionPort {
+  const readers = new Map<number, RpcReadPort & IntentExecutionReadPort>()
   return {
     forChain: (chain: EvmChainReference) => {
       const existing = readers.get(chain.id)

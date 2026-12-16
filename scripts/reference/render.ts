@@ -360,11 +360,13 @@ export function createRenderer(context: {
           ? 'Ordinary signing'
           : 'Independent owner signing'
       } else if (entry.symbol === 'waitForExecution') {
+        const input = typeToString(contract?.parameters?.[0]?.type)
         label =
-          typeToString(contract?.parameters?.[0]?.type) ===
-          'UserOperationResult'
+          input === 'UserOperationResult'
             ? 'UserOperation receipt'
-            : 'Intent result'
+            : input === 'SubmittedExecution'
+              ? 'Execution receipt'
+              : 'Intent result'
       }
       if (overloaded) {
         out.push(`### ${label}`, '')

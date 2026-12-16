@@ -1,38 +1,58 @@
 import fc from 'fast-check'
 import {
+  type Address,
   bytesToHex,
+  type Chain,
   concatHex,
   decodeAbiParameters,
   decodeFunctionData,
+  encodeAbiParameters,
   encodeFunctionResult,
   getAddress,
+  type Hash,
   type Hex,
   hashMessage,
   hexToBytes,
   hexToNumber,
+  keccak256,
   multicall3Abi,
   parseAbi,
   parseAbiParameters,
   recoverAddress,
   slice,
+  toEventSelector,
   toFunctionSelector,
   toHex,
 } from 'viem'
 import { privateKeyToAccount } from 'viem/accounts'
-import { base, mainnet } from 'viem/chains'
-import { afterEach, expect, expectTypeOf, test, vi } from 'vitest'
+import { base, baseSepolia, mainnet } from 'viem/chains'
+import { afterEach, describe, expect, expectTypeOf, test, vi } from 'vitest'
+import {
+  createFakeOrchestratorV2,
+  errorResponse,
+} from '../../test/fakes/orchestrator-v2'
 import { createFakeRpc, type FakeRpc } from '../../test/fakes/rpc'
 import { signingPasskey } from '../../test/utils/passkeys'
 import {
+  ExecutionExpiredError,
+  IntentIdConflictError,
+  IntentRejectedError,
+  IntentSubmissionFailedError,
+  InternalServerError,
   isCallValueNotSupportedError,
+  isExecutionExpiredError,
   isInvalidOperationExpiryError,
+  isWaitForExecutionTimeoutError,
   UnsupportedAccountCapabilityError,
+  WaitForExecutionTimeoutError,
 } from '../errors'
 import {
   type ExecutionInput,
+  type ExecutionReceipt,
   type PreparedExecution,
   RhinestoneSDK,
   type SignedExecution,
+  type SubmittedExecution,
 } from '../index'
 import { toSession } from '../smart-sessions'
 
@@ -89,6 +109,7 @@ async function setup(useDevContracts = false) {
 
 afterEach(async () => {
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
   await Promise.all(servers.splice(0).map((rpc) => rpc.close()))
 })
 
@@ -457,5 +478,557 @@ test('a grant with enable data signs the execution in enable-and-use mode', asyn
   expect(slice(signature, 0, 1)).toBe('0x01')
   expect(sign).toHaveBeenCalledExactlyOnceWith({
     message: { raw: prepared.digest },
+  })
+})
+
+describe('submission and onchain tracking', () => {
+  const executor = '0xbf9b5b917a83f8adac17b0752846d41d8d7b7e17'
+  const intentExecuted = toEventSelector('IntentExecuted(address,uint256)')
+
+  type Head = { number: bigint; timestamp: bigint }
+  type ExecutedLog = {
+    readonly address: Address
+    readonly account: Address
+    readonly nonce: bigint
+    readonly blockNumber: bigint
+    readonly transactionHash: Hash
+    readonly removed?: boolean
+  }
+  type FakeChain = {
+    latest: Head
+    finalized: Head
+    logs: ExecutedLog[]
+    onHead?: (tag: 'latest' | 'finalized') => void
+  }
+
+  function block({ number, timestamp }: Head) {
+    return {
+      number: toHex(number),
+      hash: keccak256(toHex(number)),
+      timestamp: toHex(timestamp),
+    }
+  }
+
+  function logsWithin(chain: FakeChain, [filter]: readonly unknown[]) {
+    const { fromBlock, toBlock } = filter as { fromBlock: Hex; toBlock: Hex }
+    return chain.logs
+      .filter(
+        ({ blockNumber }) =>
+          blockNumber >= BigInt(fromBlock) && blockNumber <= BigInt(toBlock),
+      )
+      .map((log) => ({
+        address: log.address,
+        topics: [intentExecuted],
+        data: encodeAbiParameters(parseAbiParameters('address, uint256'), [
+          log.account,
+          log.nonce,
+        ]),
+        blockNumber: toHex(log.blockNumber),
+        blockHash: keccak256(toHex(log.blockNumber)),
+        transactionHash: log.transactionHash,
+        transactionIndex: '0x0',
+        logIndex: '0x0',
+        removed: log.removed ?? false,
+      }))
+  }
+
+  function fill(
+    execution: { readonly account: Address; readonly intentId: bigint },
+    blockNumber: bigint,
+    overrides: Partial<ExecutedLog> = {},
+  ): ExecutedLog {
+    return {
+      address: executor,
+      account: execution.account,
+      nonce: execution.intentId,
+      blockNumber,
+      transactionHash: keccak256(toHex(execution.intentId)),
+      ...overrides,
+    }
+  }
+
+  async function tracked(
+    options: {
+      readonly useDevContracts?: boolean
+      readonly errors?: Parameters<typeof createFakeRpc>[0]['errors']
+    } = {},
+  ) {
+    const chain: FakeChain = {
+      latest: { number: 17n, timestamp: 0n },
+      finalized: { number: 0n, timestamp: 0n },
+      logs: [],
+    }
+    const responses: Record<string, unknown> = {
+      eth_getCode: '0x6000',
+      eth_getBlockByNumber: ([tag]: readonly unknown[]) => {
+        const blockTag = tag === 'finalized' ? 'finalized' : 'latest'
+        chain.onHead?.(blockTag)
+        return block(chain[blockTag])
+      },
+      eth_getLogs: (params: readonly unknown[]) => logsWithin(chain, params),
+    }
+    const rpc = await createFakeRpc({
+      chainId: baseSepolia.id,
+      callResults: { [aggregate]: installation(true) },
+      responses,
+      ...(options.errors ? { errors: options.errors } : {}),
+    })
+    servers.push(rpc)
+    const sdk = new RhinestoneSDK({
+      auth: { mode: 'apiKey', apiKey: 'offline' },
+      provider: {
+        type: 'custom',
+        urls: {
+          [baseSepolia.id]: rpc.url,
+          [base.id]: rpc.url,
+          [mainnet.id]: rpc.url,
+        },
+      },
+      useDevContracts: options.useDevContracts ?? true,
+    })
+    const account = await sdk.createAccount({ evm: { owners } })
+    const orchestrator = createFakeOrchestratorV2()
+    vi.stubGlobal('fetch', orchestrator.fetch)
+    const sign = async (on: Chain = baseSepolia) =>
+      account.signExecution(
+        await account.prepareExecution({ chain: on, calls: input.calls }),
+      )
+    const logRanges = () =>
+      rpc.requests
+        .filter(({ method }) => method === 'eth_getLogs')
+        .map(({ params }) => {
+          const [{ fromBlock, toBlock }] = params as [
+            { fromBlock: Hex; toBlock: Hex },
+          ]
+          return [BigInt(fromBlock), BigInt(toBlock)]
+        })
+    return {
+      sdk,
+      account,
+      chain,
+      rpc,
+      orchestrator,
+      responses,
+      sign,
+      logRanges,
+    }
+  }
+
+  function afterExpiry(signed: SignedExecution, number = 18n): Head {
+    return { number, timestamp: (signed.expires as bigint) + 1n }
+  }
+
+  test('a deployed Nexus and a delegated EIP-7702 account each submit once and resolve a fill that is not final yet', async () => {
+    const { sdk, account, chain, orchestrator, responses } = await tracked()
+    expectTypeOf(
+      account.submitExecution,
+    ).returns.resolves.toEqualTypeOf<SubmittedExecution>()
+    const eip7702 = await sdk.createAccount({ evm: { owners, eoa: delegated } })
+    for (const signer of [account, eip7702]) {
+      responses.eth_getCode = signer === eip7702 ? nexusDelegation : '0x6000'
+      const signed = await signer.signExecution(
+        await signer.prepareExecution({
+          chain: baseSepolia,
+          calls: input.calls,
+        }),
+      )
+      const submitted = await signer.submitExecution(signed)
+      expect(orchestrator.requests.at(-1)?.body).toEqual({
+        intentId: signed.intentId.toString(),
+        leg: {
+          type: 'evm',
+          chainId: `eip155:${baseSepolia.id}`,
+          calls: [{ to: signed.call.to, data: signed.call.data }],
+        },
+      })
+      expect(orchestrator.requests.at(-1)?.headers.get('x-api-key')).toBe(
+        'offline',
+      )
+      expect(submitted).toMatchObject({
+        account: signer.getAddress('evm'),
+        chainId: baseSepolia.id,
+        intentId: signed.intentId,
+        expires: signed.expires,
+      })
+      chain.latest = { number: chain.latest.number + 1n, timestamp: 1n }
+      chain.logs.push(fill(signed, chain.latest.number))
+      const receipt = await signer.waitForExecution(submitted)
+      expectTypeOf(receipt).toEqualTypeOf<ExecutionReceipt>()
+      expect(receipt).toEqual({
+        transactionHash: keccak256(toHex(signed.intentId)),
+      })
+    }
+    expect(orchestrator.requests).toHaveLength(2)
+  })
+
+  test('finds a fill mined before the submission response from the pre-submission head', async () => {
+    const { account, chain, orchestrator, rpc, sign, logRanges } =
+      await tracked()
+    const signed = await sign()
+    orchestrator.respond(({ body }) => {
+      chain.latest = { number: 18n, timestamp: 1n }
+      chain.logs.push(fill(signed, 18n))
+      return Response.json({ intentId: body.intentId }, { status: 201 })
+    })
+    const submitted = await account.submitExecution(signed)
+    await expect(account.waitForExecution(submitted)).resolves.toEqual({
+      transactionHash: keccak256(toHex(signed.intentId)),
+    })
+    expect(logRanges()).toEqual([[17n, 18n]])
+    expect(
+      rpc.requests.find(({ method }) => method === 'eth_getLogs')?.params,
+    ).toEqual([
+      {
+        address: executor,
+        topics: [intentExecuted],
+        fromBlock: '0x11',
+        toBlock: '0x12',
+      },
+    ])
+  })
+
+  test('reports expiry once finalized and ignores fills from another emitter, account or nonce, and removed logs', async () => {
+    const { account, chain, sign } = await tracked()
+    const signed = await sign()
+    const submitted = await account.submitExecution(signed)
+    chain.logs.push(
+      fill(signed, 17n, { address: signed.account }),
+      fill(signed, 17n, { account: executor }),
+      fill(signed, 17n, { nonce: signed.intentId + 1n }),
+      fill(signed, 17n, { removed: true }),
+    )
+    chain.latest = afterExpiry(signed)
+    chain.finalized = afterExpiry(signed)
+    const expired = await account
+      .waitForExecution(submitted)
+      .catch((error) => error)
+    expect(isExecutionExpiredError(expired)).toBe(true)
+    expect(expired).toBeInstanceOf(ExecutionExpiredError)
+    expect(expired.context).toEqual({
+      chainId: baseSepolia.id,
+      intentId: signed.intentId,
+      expires: signed.expires,
+    })
+    const transactionHash = keccak256(toHex('the fill'))
+    chain.logs.push(fill(signed, 18n, { transactionHash }))
+    await expect(account.waitForExecution(submitted)).resolves.toEqual({
+      transactionHash,
+    })
+  })
+
+  test('scans contiguous 1000-block ranges through the latest head before reporting expiry', async () => {
+    const { account, chain, sign, logRanges } = await tracked()
+    const signed = await sign()
+    const submitted = await account.submitExecution(signed)
+    chain.finalized = afterExpiry(signed, 1500n)
+    chain.latest = afterExpiry(signed, 2017n)
+    await expect(account.waitForExecution(submitted)).rejects.toBeInstanceOf(
+      ExecutionExpiredError,
+    )
+    expect(logRanges()).toEqual([
+      [17n, 1016n],
+      [1017n, 2016n],
+      [2017n, 2017n],
+    ])
+  })
+
+  test('rescans the whole window once expiry is final to catch a fill that a reorg moved earlier', async () => {
+    const { account, chain, sign, logRanges } = await tracked()
+    const signed = await sign()
+    const submitted = await account.submitExecution(signed)
+    chain.latest = { number: 20n, timestamp: 1n }
+    let polls = 0
+    chain.onHead = (tag) => {
+      if (tag !== 'finalized' || ++polls !== 2) return
+      chain.finalized = afterExpiry(signed, 20n)
+      chain.latest = afterExpiry(signed, 21n)
+      chain.logs.push(fill(signed, 19n))
+    }
+    await expect(account.waitForExecution(submitted)).resolves.toEqual({
+      transactionHash: keccak256(toHex(signed.intentId)),
+    })
+    expect(logRanges()).toEqual([
+      [17n, 20n],
+      [17n, 21n],
+    ])
+  })
+
+  test.each([
+    [
+      'the latest head is past expiry but the finalized head is not',
+      baseSepolia,
+      (chain: FakeChain, signed: SignedExecution) => {
+        chain.latest = afterExpiry(signed)
+      },
+    ],
+    [
+      'the finalized head is past expiry but the latest head lags behind it',
+      baseSepolia,
+      (chain: FakeChain, signed: SignedExecution) => {
+        chain.finalized = afterExpiry(signed, 30n)
+        chain.latest = afterExpiry(signed, 25n)
+      },
+    ],
+    ['the execution has no expiry', base, () => {}],
+  ])('times out without reporting expiry when %s', async (_, on, heads) => {
+    const { account, chain, sign } = await tracked()
+    const signed = await sign(on)
+    const submitted = await account.submitExecution(signed)
+    heads(chain, signed)
+    const error = await account
+      .waitForExecution(submitted, { timeout: 0 })
+      .catch((reason) => reason)
+    expect(isWaitForExecutionTimeoutError(error)).toBe(true)
+    expect(error).toBeInstanceOf(WaitForExecutionTimeoutError)
+    expect(error.message).toContain('Call `waitForExecution` again')
+  })
+
+  test('cannot declare expiry when the log query fails', async () => {
+    const { account, chain, sign } = await tracked({
+      errors: { eth_getLogs: { code: -32602, message: 'logs unavailable' } },
+    })
+    const signed = await sign()
+    const submitted = await account.submitExecution(signed)
+    chain.latest = afterExpiry(signed)
+    chain.finalized = afterExpiry(signed)
+    await expect(account.waitForExecution(submitted)).rejects.toThrow(
+      'logs unavailable',
+    )
+  })
+
+  test.each([
+    [400, 'invalid_request'],
+    [415, 'unsupported_media_type'],
+    [422, 'calls_empty'],
+  ])(
+    'a %i %s rejection surfaces without signing a replacement',
+    async (status, code) => {
+      const { account, orchestrator, sign, logRanges } = await tracked()
+      orchestrator.respond(() => errorResponse(status, code))
+      const replace = vi.fn(sign)
+      const error = await account
+        .submitExecution(await sign(), { replace })
+        .catch((reason) => reason)
+      expect(error).toBeInstanceOf(IntentRejectedError)
+      expect(error).toMatchObject({ reason: code, statusCode: status })
+      expect(replace).not.toHaveBeenCalled()
+      expect(logRanges()).toEqual([])
+    },
+  )
+
+  test.each([
+    [
+      'a 409 conflict',
+      () => errorResponse(409, 'intent_id_conflict'),
+      IntentIdConflictError,
+    ],
+    [
+      'a 500 internal error',
+      () => errorResponse(500, 'internal_error'),
+      InternalServerError,
+    ],
+    ['a dropped connection', () => new TypeError('fetch failed'), TypeError],
+  ])('%s never re-signs', async (_, failure, type) => {
+    const { account, orchestrator, sign, logRanges } = await tracked()
+    orchestrator.respond(failure)
+    const replace = vi.fn(sign)
+    const error = await account
+      .submitExecution(await sign(), { replace })
+      .catch((reason) => reason)
+    expect(error).toBeInstanceOf(type)
+    expect(replace).not.toHaveBeenCalled()
+    expect(orchestrator.requests).toHaveLength(1)
+    expect(logRanges()).toEqual([])
+  })
+
+  const ambiguous = [
+    [
+      'submission_failed',
+      () => errorResponse(500, 'submission_failed'),
+      IntentSubmissionFailedError,
+    ],
+    [
+      'a request timeout',
+      () => new DOMException('deadline', 'TimeoutError'),
+      DOMException,
+    ],
+    [
+      'a header timeout',
+      () =>
+        new TypeError('fetch failed', {
+          cause: { code: 'UND_ERR_HEADERS_TIMEOUT' },
+        }),
+      TypeError,
+    ],
+  ] as const
+
+  test.each(ambiguous)(
+    'after %s, replaces the intent only once its expiry is finalized with an empty scan',
+    async (_, failure) => {
+      const { account, chain, orchestrator, sign, logRanges } = await tracked()
+      const signed = await sign()
+      orchestrator.respond(failure)
+      chain.latest = afterExpiry(signed)
+      chain.finalized = { number: 16n, timestamp: 1n }
+      let polls = 0
+      chain.onHead = (tag) => {
+        if (tag !== 'finalized' || ++polls !== 2) return
+        chain.finalized = afterExpiry(signed, 20n)
+        chain.latest = afterExpiry(signed, 21n)
+      }
+      let replacement: SignedExecution | undefined
+      const replace = vi.fn(async () => {
+        expect(polls).toBe(2)
+        expect(logRanges()).toEqual([
+          [18n, 18n],
+          [18n, 21n],
+        ])
+        replacement = await sign()
+        return replacement
+      })
+      const submitted = await account.submitExecution(signed, { replace })
+      expect(replace).toHaveBeenCalledOnce()
+      expect(
+        orchestrator.requests.map(({ body }) => BigInt(body.intentId)),
+      ).toEqual([signed.intentId, replacement?.intentId])
+      expect(submitted.intentId).toBe(replacement?.intentId)
+      expect(submitted.expires).toBe(replacement?.expires)
+    },
+  )
+
+  test('recovers the original fill from a block that is not final yet without re-signing', async () => {
+    const { account, chain, orchestrator, sign } = await tracked()
+    const signed = await sign()
+    orchestrator.respond(() => errorResponse(500, 'submission_failed'))
+    chain.latest = { number: 18n, timestamp: 1n }
+    chain.logs.push(fill(signed, 18n))
+    const replace = vi.fn(sign)
+    const submitted = await account.submitExecution(signed, { replace })
+    expect(submitted.intentId).toBe(signed.intentId)
+    expect(replace).not.toHaveBeenCalled()
+    await expect(account.waitForExecution(submitted)).resolves.toEqual({
+      transactionHash: keccak256(toHex(signed.intentId)),
+    })
+  })
+
+  test.each(ambiguous)(
+    'after %s, an execution without an expiry or a replacement surfaces the error',
+    async (_, failure, type) => {
+      const { account, chain, orchestrator, sign, logRanges } = await tracked()
+      chain.finalized = { number: 30n, timestamp: 2n ** 64n }
+      const replace = vi.fn(sign)
+      const unbounded = await sign(base)
+      expect(unbounded).not.toHaveProperty('expires')
+      orchestrator.respond(failure, failure)
+      await expect(
+        account.submitExecution(unbounded, { replace }),
+      ).rejects.toBeInstanceOf(type)
+      await expect(
+        account.submitExecution(await sign()),
+      ).rejects.toBeInstanceOf(type)
+      expect(replace).not.toHaveBeenCalled()
+      expect(logRanges()).toEqual([])
+    },
+  )
+
+  test('a failed replacement never triggers another signature', async () => {
+    const { account, chain, orchestrator, sign } = await tracked()
+    const signed = await sign()
+    const failed = () => errorResponse(500, 'submission_failed')
+    orchestrator.respond(failed, failed)
+    chain.latest = afterExpiry(signed)
+    chain.finalized = afterExpiry(signed)
+    const replace = vi.fn(sign)
+    await expect(
+      account.submitExecution(signed, { replace }),
+    ).rejects.toBeInstanceOf(IntentSubmissionFailedError)
+    expect(replace).toHaveBeenCalledOnce()
+    expect(orchestrator.requests).toHaveLength(2)
+  })
+
+  test('a replacement must be a new execution of this account on the same chain', async () => {
+    const { sdk, account, chain, orchestrator, sign } = await tracked()
+    const other = await sdk.createAccount({
+      evm: { owners: { type: 'ecdsa', accounts: [delegated] } },
+    })
+    const signed = await sign()
+    chain.latest = afterExpiry(signed)
+    chain.finalized = afterExpiry(signed)
+    const foreign = await other.signExecution(
+      await other.prepareExecution({ chain: baseSepolia, calls: input.calls }),
+    )
+    for (const replacement of [signed, await sign(base), foreign]) {
+      orchestrator.respond(() => errorResponse(500, 'submission_failed'))
+      await expect(
+        account.submitExecution(signed, { replace: async () => replacement }),
+      ).rejects.toBeInstanceOf(UnsupportedAccountCapabilityError)
+    }
+    expect(orchestrator.requests).toHaveLength(3)
+  })
+
+  test('production refuses submission before any request', async () => {
+    const { account, orchestrator, rpc } = await tracked({
+      useDevContracts: false,
+    })
+    const signed = await account.signExecution(
+      await account.prepareExecution({
+        chain: baseSepolia,
+        calls: input.calls,
+      }),
+    )
+    const requests = rpc.requests.length
+    await expect(account.submitExecution(signed)).rejects.toThrow(
+      'not available in production',
+    )
+    expect(orchestrator.requests).toHaveLength(0)
+    expect(rpc.requests).toHaveLength(requests)
+  })
+
+  test('refuses a changed or foreign signed call before any request', async () => {
+    const { sdk, account, orchestrator, rpc, sign } = await tracked()
+    const signed = await sign()
+    const other = await sdk.createAccount({
+      evm: { owners: { type: 'ecdsa', accounts: [delegated] } },
+    })
+    const foreign = await other.signExecution(
+      await other.prepareExecution({ chain: baseSepolia, calls: input.calls }),
+    )
+    const requests = rpc.requests.length
+    const changed = fc.oneof(
+      fc
+        .uint8Array({ minLength: 20, maxLength: 20 })
+        .map((bytes) => ({ ...signed.call, to: bytesToHex(bytes) })),
+      fc.integer({ min: 0, max: 4 + 32 * 4 }).map((length) => ({
+        ...signed.call,
+        data: slice(signed.call.data, 0, length),
+      })),
+      fc.constant(foreign.call),
+    )
+    await fc.assert(
+      fc.asyncProperty(changed, async (call) => {
+        await expect(
+          account.submitExecution({ ...signed, call }),
+        ).rejects.toBeInstanceOf(UnsupportedAccountCapabilityError)
+      }),
+    )
+    await expect(other.submitExecution(signed)).rejects.toBeInstanceOf(
+      UnsupportedAccountCapabilityError,
+    )
+    expect(orchestrator.requests).toHaveLength(0)
+    expect(rpc.requests).toHaveLength(requests)
+  })
+
+  test('handles are bound to the account instance that submitted them', async () => {
+    const { sdk, account, sign } = await tracked()
+    const submitted = await account.submitExecution(await sign())
+    const twin = await sdk.createAccount({ evm: { owners } })
+    expectTypeOf({ ...submitted }).not.toMatchTypeOf<SubmittedExecution>()
+    await expect(twin.waitForExecution(submitted)).rejects.toBeInstanceOf(
+      UnsupportedAccountCapabilityError,
+    )
+    await expect(
+      account.waitForExecution({ ...submitted } as never),
+    ).rejects.toBeInstanceOf(UnsupportedAccountCapabilityError)
+    expect(Object.isFrozen(submitted)).toBe(true)
   })
 })

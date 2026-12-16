@@ -1,41 +1,158 @@
-import type { Address, Hash } from 'viem'
+import { type Address, type Hash, isAddressEqual } from 'viem'
+import { toEvmChainReference } from '../../chains/caip2'
+import type { EvmChainReference } from '../../chains/types'
 import { IntentSubmissionFailedError } from '../../clients/orchestrator-v2/errors'
 import type { OrchestratorV2Port } from '../../clients/orchestrator-v2/port'
 import type {
-  OrchestratorV2EvmCall,
-  OrchestratorV2EvmLeg,
-} from '../../clients/orchestrator-v2/types'
-import type { IntentExecutionPort } from '../../clients/rpc/port'
+  IntentExecutionPort,
+  IntentExecutionReadPort,
+} from '../../clients/rpc/port'
+import { UnsupportedAccountCapabilityError } from '../../errors/capability'
+import {
+  ExecutionExpiredError,
+  WaitForExecutionTimeoutError,
+} from '../../errors/execution'
+import { decodeIntentExecutorCall } from '../../modules/intent-executor'
+import type { IntentExecutorLegCall } from './executor-operation'
 
-interface ExecutionClock {
-  readonly now: () => number
-  readonly sleep: (milliseconds: number) => Promise<void>
-}
-
-export interface SignedExecution {
-  readonly account: Address
-  readonly intentId: bigint
-  readonly call: OrchestratorV2EvmCall
-  readonly expires?: bigint
-}
-
-export interface SubmittedExecution {
+export interface IntentExecutionContext {
+  readonly accountAddress: (chain: EvmChainReference) => Address
   readonly executor: Address
+  readonly rpc: IntentExecutionPort
+  readonly client?: OrchestratorV2Port
+  readonly clock: {
+    readonly now: () => number
+    readonly sleep: (milliseconds: number) => Promise<void>
+  }
+}
+
+export interface SignedIntentExecution {
+  readonly chainId: number
+  readonly call: IntentExecutorLegCall
+}
+
+export interface SubmittedIntentExecution {
   readonly account: Address
+  readonly chain: EvmChainReference
   readonly intentId: bigint
-  readonly fromBlock: bigint
   readonly expires?: bigint
+  readonly fromBlock: bigint
 }
 
 type ExecutionOutcome =
   | { readonly status: 'executed'; readonly transactionHash: Hash }
-  | { readonly status: 'expired' }
+  | { readonly status: 'expired'; readonly expires: bigint }
   | { readonly status: 'timeout' }
 
-const blockRange = 1_000n
+const BLOCK_RANGE = 1_000n
+const POLL_INTERVAL_MS = 1_000
+const WAIT_TIMEOUT_MS = 180_000
+const REPLACEMENT_TIMEOUT_MS = 3_600_000
 
-function isSubmissionTimeout(error: unknown): boolean {
-  if (!(error instanceof Error) || error.name === 'AbortError') return false
+export async function submitIntentExecution(
+  context: IntentExecutionContext,
+  signed: SignedIntentExecution,
+  replace?: () => Promise<SignedIntentExecution>,
+): Promise<SubmittedIntentExecution> {
+  const { client } = context
+  if (!client) {
+    throw new UnsupportedAccountCapabilityError(
+      'Submitting executions is not available in production yet. Relay the signed `call` yourself, or create the SDK with `useDevContracts: true`.',
+    )
+  }
+  const { call, ...execution } = submittableExecution(context, signed)
+  const rpc = context.rpc.forChain(execution.chain)
+  const { number: fromBlock } = await rpc.getHead('latest')
+  const submitted = { ...execution, fromBlock }
+  try {
+    await client.submitIntent({
+      intentId: submitted.intentId,
+      leg: { type: 'evm', chainId: submitted.chain.caip2, calls: [call] },
+    })
+    return submitted
+  } catch (error) {
+    if (!replace || submitted.expires === undefined || !isAmbiguous(error)) {
+      throw error
+    }
+    const outcome = await trackExecution(
+      context,
+      submitted,
+      REPLACEMENT_TIMEOUT_MS,
+    )
+    if (outcome.status === 'executed') return submitted
+    if (outcome.status === 'timeout') throw error
+    const replacement = await replace()
+    const { chain, intentId } = submitted
+    if (
+      replacement.chainId !== chain.id ||
+      submittableExecution(context, replacement).intentId === intentId
+    ) {
+      throw new UnsupportedAccountCapabilityError(
+        `\`replace\` must prepare and sign a new execution on chain ${chain.id}.`,
+        { chainId: chain.id },
+      )
+    }
+    return submitIntentExecution(context, replacement)
+  }
+}
+
+export async function waitForIntentExecution(
+  context: Pick<IntentExecutionContext, 'executor' | 'rpc' | 'clock'>,
+  submitted: SubmittedIntentExecution,
+  timeout = WAIT_TIMEOUT_MS,
+): Promise<{ readonly transactionHash: Hash }> {
+  const outcome = await trackExecution(context, submitted, timeout)
+  const { chain, intentId } = submitted
+  switch (outcome.status) {
+    case 'executed':
+      return { transactionHash: outcome.transactionHash }
+    case 'expired':
+      throw new ExecutionExpiredError({
+        chainId: chain.id,
+        intentId,
+        expires: outcome.expires,
+      })
+    case 'timeout':
+      throw new WaitForExecutionTimeoutError({
+        chainId: chain.id,
+        intentId,
+        timeout,
+      })
+  }
+}
+
+function submittableExecution(
+  context: Pick<IntentExecutionContext, 'accountAddress' | 'executor'>,
+  signed: SignedIntentExecution,
+): Omit<SubmittedIntentExecution, 'fromBlock'> & {
+  readonly call: IntentExecutorLegCall
+} {
+  const chain = toEvmChainReference(signed.chainId)
+  const account = context.accountAddress(chain)
+  const { to, data } = signed.call
+  const operation = decodeIntentExecutorCall(data)
+  if (
+    !operation ||
+    !isAddressEqual(operation.account, account) ||
+    !isAddressEqual(to, context.executor)
+  ) {
+    throw new UnsupportedAccountCapabilityError(
+      `Submit an unchanged \`signExecution\` result of this account (${account}) from the same SDK environment.`,
+      { chainId: chain.id },
+    )
+  }
+  return {
+    account,
+    chain,
+    intentId: operation.nonce,
+    call: { to, data },
+    ...(operation.expires === undefined ? {} : { expires: operation.expires }),
+  }
+}
+
+function isAmbiguous(error: unknown): boolean {
+  if (error instanceof IntentSubmissionFailedError) return true
+  if (!(error instanceof Error)) return false
   if (error.name === 'TimeoutError') return true
   const cause = error.cause ?? error
   return (
@@ -50,87 +167,34 @@ function isSubmissionTimeout(error: unknown): boolean {
   )
 }
 
-export async function submitExecution(
-  context: {
-    readonly rpc: IntentExecutionPort
-    readonly client: OrchestratorV2Port
-    readonly chainId: OrchestratorV2EvmLeg['chainId']
-    readonly clock: ExecutionClock
-    readonly timeoutMs: number
-  },
-  signed: SignedExecution,
-  replace?: () => Promise<SignedExecution>,
-): Promise<
-  SubmittedExecution & {
-    readonly traceId: string
-    readonly transactionHash?: Hash
-  }
-> {
-  const { rpc, client, chainId, clock, timeoutMs } = context
-  const { account, intentId, call, expires } = signed
-  const { number: fromBlock } = await rpc.getHead('latest')
-  const execution = {
-    account,
-    intentId,
-    executor: call.to,
-    fromBlock,
-    ...(expires === undefined ? {} : { expires }),
-  }
-  try {
-    const { traceId } = await client.submitIntent({
-      intentId,
-      leg: { type: 'evm', chainId, calls: [call] },
-    })
-    return { ...execution, traceId }
-  } catch (error) {
-    if (!replace || expires === undefined) throw error
-    if (
-      !(error instanceof IntentSubmissionFailedError) &&
-      !isSubmissionTimeout(error)
-    ) {
-      throw error
-    }
-    const outcome = await waitForIntentExecution(
-      rpc,
-      execution,
-      clock,
-      timeoutMs,
-      'finalized',
-    )
-    if (outcome.status === 'executed') {
-      const traceId =
-        error instanceof IntentSubmissionFailedError ? error.traceId : ''
-      return { ...execution, traceId, transactionHash: outcome.transactionHash }
-    }
-    if (outcome.status !== 'expired') throw error
-    const replacement = await replace()
-    if (
-      replacement.intentId === intentId ||
-      replacement.account !== account ||
-      replacement.call.to !== call.to
-    ) {
-      throw error
-    }
-    return submitExecution(context, replacement)
-  }
+async function finalizedExpiry(
+  rpc: IntentExecutionReadPort,
+  expires: bigint | undefined,
+): Promise<{ readonly expires: bigint; readonly block: bigint } | undefined> {
+  if (expires === undefined) return undefined
+  const finalized = await rpc.getHead('finalized')
+  return finalized.timestamp > expires
+    ? { expires, block: finalized.number }
+    : undefined
 }
 
-export async function waitForIntentExecution(
-  rpc: IntentExecutionPort,
-  execution: SubmittedExecution,
-  clock: ExecutionClock,
-  timeoutMs: number,
-  blockTag: 'latest' | 'finalized' = 'latest',
+async function trackExecution(
+  context: Pick<IntentExecutionContext, 'executor' | 'rpc' | 'clock'>,
+  execution: SubmittedIntentExecution,
+  timeout: number,
 ): Promise<ExecutionOutcome> {
-  const deadline = clock.now() + timeoutMs
-  const { executor, account, intentId, expires } = execution
+  const { executor, clock } = context
+  const rpc = context.rpc.forChain(execution.chain)
+  const deadline = clock.now() + timeout
+  const { account, intentId } = execution
   let fromBlock = execution.fromBlock
   for (;;) {
-    const head = await rpc.getHead(blockTag)
-    const expired = expires !== undefined && head.timestamp > expires
+    const final = await finalizedExpiry(rpc, execution.expires)
+    const head = await rpc.getHead('latest')
+    const expired = final && head.number >= final.block ? final : undefined
     if (expired) fromBlock = execution.fromBlock
     while (fromBlock <= head.number) {
-      const last = fromBlock + blockRange - 1n
+      const last = fromBlock + BLOCK_RANGE - 1n
       const toBlock = last < head.number ? last : head.number
       const transactionHash = await rpc.findExecution({
         executor,
@@ -142,10 +206,9 @@ export async function waitForIntentExecution(
       if (transactionHash) return { status: 'executed', transactionHash }
       fromBlock = toBlock + 1n
     }
-    if (expired && head.number >= execution.fromBlock)
-      return { status: 'expired' }
+    if (expired) return { status: 'expired', expires: expired.expires }
     const remaining = deadline - clock.now()
-    if (remaining <= 0) return { status: 'timeout' }
-    await clock.sleep(Math.min(1_000, remaining))
+    if (!(remaining > 0)) return { status: 'timeout' }
+    await clock.sleep(Math.min(POLL_INTERVAL_MS, remaining))
   }
 }

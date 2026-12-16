@@ -20,7 +20,9 @@ type FakeRpcOptions = {
   readonly code?: Hex
   readonly transactionCount?: bigint
   readonly callResults?: Readonly<Record<Hex, Hex>>
-  readonly responses?: Readonly<Record<string, unknown>>
+  readonly responses?: Readonly<
+    Record<string, unknown | ((params: readonly unknown[]) => unknown)>
+  >
   readonly errors?: Readonly<
     Record<string, { readonly code: number; readonly message: string }>
   >
@@ -73,10 +75,14 @@ function handleRequest(request: JsonRpcRequest, options: FakeRpcOptions) {
     if (result !== undefined) return { jsonrpc: '2.0', id: request.id, result }
   }
   if (Object.hasOwn(options.responses ?? {}, request.method)) {
+    const response = options.responses?.[request.method]
     return {
       jsonrpc: '2.0',
       id: request.id,
-      result: options.responses?.[request.method],
+      result:
+        typeof response === 'function'
+          ? response(request.params ?? [])
+          : response,
     }
   }
   let result: unknown

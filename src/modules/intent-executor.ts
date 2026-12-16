@@ -1,6 +1,7 @@
 import {
   type Address,
   concatHex,
+  decodeFunctionData,
   encodeAbiParameters,
   encodeFunctionData,
   encodePacked,
@@ -185,6 +186,27 @@ const intentExecutorAbi = [
     stateMutability: 'nonpayable',
   },
 ] as const
+
+export function decodeIntentExecutorCall(data: Hex):
+  | {
+      readonly account: Address
+      readonly nonce: bigint
+      readonly expires?: bigint
+    }
+  | undefined {
+  try {
+    const {
+      args: [signedOps],
+    } = decodeFunctionData({ abi: intentExecutorAbi, data })
+    return {
+      account: signedOps.account,
+      nonce: signedOps.nonce,
+      ...('expires' in signedOps ? { expires: signedOps.expires } : {}),
+    }
+  } catch {
+    return undefined
+  }
+}
 
 export function encodeIntentExecutorCall(
   operation: IntentExecutorOperation,

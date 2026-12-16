@@ -365,6 +365,28 @@ class InvalidOperationExpiryError extends ExecutionError {
   }
 }
 
+/** A submitted execution's signed expiry passed on a finalized block without it running. */
+class ExecutionExpiredError extends ExecutionError {
+  constructor(params: { chainId: number; intentId: bigint; expires: bigint }) {
+    super({
+      message: `Execution ${params.intentId} expired at ${params.expires} on chain ${params.chainId} without running, and that is final. It is safe to prepare and sign a new execution.`,
+      context: { ...params },
+      errorType: 'ExecutionExpired',
+    })
+  }
+}
+
+/** A submitted execution has neither run nor finally expired within the wait timeout. */
+class WaitForExecutionTimeoutError extends ExecutionError {
+  constructor(params: { chainId: number; intentId: bigint; timeout: number }) {
+    super({
+      message: `Execution ${params.intentId} has neither run on chain ${params.chainId} nor finally expired after ${params.timeout} ms, so it can still run. Call \`waitForExecution\` again or pass a longer \`timeout\` instead of signing a replacement.`,
+      context: { ...params },
+      errorType: 'WaitForExecutionTimeout',
+    })
+  }
+}
+
 /** Check for a nonzero native call value in an execution. */
 export function isCallValueNotSupportedError(
   error: unknown,
@@ -377,6 +399,20 @@ export function isInvalidOperationExpiryError(
   error: unknown,
 ): error is InvalidOperationExpiryError {
   return error instanceof InvalidOperationExpiryError
+}
+
+/** Check for a submitted execution that expired without running. */
+export function isExecutionExpiredError(
+  error: unknown,
+): error is ExecutionExpiredError {
+  return error instanceof ExecutionExpiredError
+}
+
+/** Check for a submitted execution that has not run within the wait timeout. */
+export function isWaitForExecutionTimeoutError(
+  error: unknown,
+): error is WaitForExecutionTimeoutError {
+  return error instanceof WaitForExecutionTimeoutError
 }
 
 function isExecutionError(error: Error): error is ExecutionError {
@@ -401,6 +437,7 @@ export {
   isSolanaQuoteExpiredError,
   CallValueNotSupportedError,
   ExecutionError,
+  ExecutionExpiredError,
   Eip7702InitSignatureRequiredError,
   IncompleteIntentProofsError,
   IndependentSigningNotSupportedError,
@@ -420,4 +457,5 @@ export {
   UnknownOwnerError,
   UnsupportedSigningRequestError,
   UnsupportedSponsorshipApprovalError,
+  WaitForExecutionTimeoutError,
 }

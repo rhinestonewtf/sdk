@@ -117,6 +117,7 @@ import {
   projectPreparedBinding,
   restorePreparedBinding,
 } from '../transactions/intents/compatibility'
+import type { SubmittedIntentExecution } from '../transactions/intents/execution'
 import type { PreparedIntentExecutorOperation } from '../transactions/intents/executor-operation'
 import { normalizeIntentQuote } from '../transactions/intents/normalize'
 import { assertSupportedSigningRequests } from '../transactions/intents/prepare'
@@ -212,6 +213,52 @@ export type { PreparedExecution }
 /** An encoded IntentExecutor call ready for relay on `chainId`. */
 export interface SignedExecution extends Readonly<PreparedExecution> {
   readonly call: { readonly to: Address; readonly data: Hex }
+}
+
+/** Options for `submitExecution`. */
+export interface SubmitExecutionOptions {
+  /**
+   * Prepare and sign a replacement execution. The SDK calls it at most once,
+   * only after the submission failed or timed out and a finalized block is
+   * past the signed expiry with no execution found.
+   */
+  readonly replace?: () => Promise<SignedExecution>
+}
+
+/** A submitted execution, bound to the account instance that submitted it. */
+class SubmittedExecution {
+  private declare readonly submissionHandle: never
+  readonly account: Address
+  readonly chainId: number
+  /** The intent ID, which is also the execution's onchain nonce. */
+  readonly intentId: bigint
+  /** Unix seconds after which the execution can no longer run. */
+  declare readonly expires?: bigint
+
+  constructor({ account, chain, intentId, expires }: SubmittedIntentExecution) {
+    this.account = account
+    this.chainId = chain.id
+    this.intentId = intentId
+    if (expires !== undefined) this.expires = expires
+    Object.freeze(this)
+  }
+}
+
+export type { SubmittedExecution }
+
+/** Options for waiting on a submitted execution. */
+export interface WaitForExecutionOptions {
+  /**
+   * Longest time to wait, in milliseconds, before throwing
+   * `WaitForExecutionTimeoutError`. Defaults to three minutes, which is
+   * usually shorter than an L2's finality lag.
+   */
+  readonly timeout?: number
+}
+
+/** The transaction that ran a submitted execution. */
+export interface ExecutionReceipt {
+  readonly transactionHash: Hash
 }
 
 type Compat = LegacyAccountConfig<unknown>
@@ -750,6 +797,47 @@ export interface ManagedEvmAccount<
    */
   signExecution(prepared: PreparedExecution): Promise<SignedExecution>
   /**
+   * Submit a signed execution for sponsored relay.
+   *
+   * Sends `signed.call` to the Rhinestone orchestrator, which relays it on the
+   * execution's chain, and returns the handle `waitForExecution` tracks.
+   * Submission never signs. It is available only in the development environment
+   * (`useDevContracts: true`) for now.
+   *
+   * Only `IntentRejectedError` proves the execution was not stored. After any
+   * other failure it can still run until it expires, so never sign a replacement
+   * before then. Pass `replace` to let the SDK do that safely: after
+   * `IntentSubmissionFailedError` or a timed-out request, it waits until a
+   * finalized block is past the signed expiry with no execution found (about
+   * 20 minutes on rollups, at most one hour), then calls `replace` once and
+   * submits its result. If the original execution runs instead, the returned
+   * handle tracks it. An execution without an expiry is never replaced.
+   * @param signed The unchanged result of this account's `signExecution`
+   * @param options `replace` to sign a replacement once that is safe
+   * @returns The submitted execution to pass to `waitForExecution`
+   * @throws IntentRejectedError when the orchestrator refuses the execution; nothing was stored
+   * @throws IntentIdConflictError when this execution was already submitted; wait on that submission instead
+   * @throws IntentSubmissionFailedError when the execution was stored but not relayed; it can still run until it expires
+   * @throws UnsupportedAccountCapabilityError when `signed.call` was changed or signed by another account or environment, `replace` returned the same intent ID or another chain, or the SDK runs in production
+   * @example
+   * ```ts
+   * const submitted = await account.submitExecution(signed)
+   * const { transactionHash } = await account.waitForExecution(submitted)
+   * ```
+   * @example
+   * ```ts
+   * const sign = async () =>
+   *   account.signExecution(await account.prepareExecution({ chain, calls }))
+   * const submitted = await account.submitExecution(await sign(), { replace: sign })
+   * ```
+   * @see {@link signExecution}
+   * @see {@link waitForExecution}
+   */
+  submitExecution(
+    signed: SignedExecution,
+    options?: SubmitExecutionOptions,
+  ): Promise<SubmittedExecution>
+  /**
    * Deploy the EVM account on a given chain.
    *
    * An account deployed through an intent pays for it on the same chain: a
@@ -968,6 +1056,34 @@ export interface ManagedEvmAccount<
    * ```
    */
   waitForExecution(result: UserOperationResult): Promise<UserOperationReceipt>
+  /**
+   * Wait for a submitted execution to run onchain.
+   *
+   * Reads the execution's `IntentExecuted` event through the configured RPC
+   * provider, from the block it was submitted at through the latest block.
+   * Success is reported as soon as the event appears there. Expiry is
+   * reported only once a finalized block is past the signed expiry and a
+   * complete scan found no event, so it is final and safe to re-sign.
+   *
+   * Finalized blocks lag the latest by about 16 to 20 minutes on rollups, so
+   * with the default three-minute `timeout` a dropped execution usually ends
+   * in `WaitForExecutionTimeoutError`. The execution can then still run: wait
+   * again, or pass a longer `timeout` for a definitive answer.
+   * @param submitted The handle returned by this account's `submitExecution`
+   * @param options `timeout` in milliseconds, three minutes by default
+   * @returns The hash of the transaction that ran the execution
+   * @throws ExecutionExpiredError when the signed expiry is final without the execution running
+   * @throws WaitForExecutionTimeoutError when `timeout` elapsed first
+   * @example
+   * ```ts
+   * const receipt = await account.waitForExecution(submitted)
+   * console.log(receipt.transactionHash)
+   * ```
+   */
+  waitForExecution(
+    submitted: SubmittedExecution,
+    options?: WaitForExecutionOptions,
+  ): Promise<ExecutionReceipt>
   /**
    * Get the native address for a configured VM.
    *
@@ -1293,6 +1409,10 @@ export function createAccountFacade<C extends RhinestoneAccountConfig>(
     PreparedExecution,
     PreparedIntentExecutorOperation
   >()
+  const submittedExecutions = new WeakMap<
+    SubmittedExecution,
+    SubmittedIntentExecution
+  >()
   const signedIntents = new WeakMap<object, SignedIntent<Compat>>()
   const context = (
     method: AccountInvocationContext<LegacyAccountConfig<unknown>>['method'],
@@ -1417,6 +1537,17 @@ export function createAccountFacade<C extends RhinestoneAccountConfig>(
       const ctx = context('sign-intent')
       const call = await workflowsFor(ctx).signExecution(ctx, prepared)
       return Object.freeze({ ...handle, call: Object.freeze(call) })
+    },
+    async submitExecution(signed, options) {
+      const ctx = context('submit-intent')
+      const submitted = await workflowsFor(ctx).submitExecution(
+        ctx,
+        signed,
+        options?.replace,
+      )
+      const handle = new SubmittedExecution(submitted)
+      submittedExecutions.set(handle, submitted)
+      return handle
     },
     deploy: (async (
       vm: AccountVm,
@@ -1819,16 +1950,29 @@ export function createAccountFacade<C extends RhinestoneAccountConfig>(
         chain: submitted.chain.id,
       }
     },
-    waitForExecution: ((
-      result: TransactionResult | UserOperationResult,
-    ): Promise<TransactionStatus | UserOperationReceipt> => {
+    waitForExecution: (async (
+      result: TransactionResult | UserOperationResult | SubmittedExecution,
+      options?: WaitForExecutionOptions,
+    ): Promise<TransactionStatus | UserOperationReceipt | ExecutionReceipt> => {
+      const ctx = context('wait-for-execution')
+      if (!('type' in result)) {
+        const submitted = submittedExecutions.get(result)
+        if (!submitted) {
+          throw new UnsupportedAccountCapabilityError(
+            'Use the original handle returned by submitExecution on this account.',
+          )
+        }
+        return workflowsFor(ctx).waitForExecution(
+          ctx,
+          submitted,
+          options?.timeout,
+        )
+      }
       if (result.type === 'intent') {
-        const ctx = context('wait-for-execution')
         return workflowsFor(ctx)
           .waitForIntentStatus(ctx, result.id)
           .then(toPublicTransactionStatus)
       }
-      const ctx = context('wait-for-execution')
       return workflowsFor(ctx)
         .waitForUserOperationStatus(ctx, {
           type: 'userop',

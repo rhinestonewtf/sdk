@@ -26,6 +26,7 @@ export type IntentRejectionReason = Extract<
   | 'unsupported_chain'
 >
 
+/** Orchestrator-v2 refused the intent without storing it; `reason` names the check. */
 export class IntentRejectedError extends ValidationError {
   readonly reason: IntentRejectionReason
 
@@ -35,8 +36,13 @@ export class IntentRejectedError extends ValidationError {
   }
 }
 
+/** Orchestrator-v2 already holds an intent with this ID; it was submitted before. */
 export class IntentIdConflictError extends ConflictError {}
 
+/**
+ * Orchestrator-v2 stored the intent but could not forward it. The intent can
+ * still execute until it expires, and resending the same ID conflicts.
+ */
 export class IntentSubmissionFailedError extends OrchestratorError {
   constructor(params: ErrorParams) {
     super({ ...params, code: 'INTERNAL_ERROR' })
