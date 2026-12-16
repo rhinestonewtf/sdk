@@ -104,6 +104,13 @@ describe('SDK v4 dev package workflow', () => {
     expect(devWorkflow).toContain("if: github.ref == 'refs/heads/v4'")
   })
 
+  it('queues every push instead of dropping pending builds', () => {
+    expect(devWorkflow).toContain(
+      `concurrency:\n  group: \${{ github.workflow }}-\${{ github.ref }}\n  queue: max\n`,
+    )
+    expect(devWorkflow).not.toContain('cancel-in-progress')
+  })
+
   it('publishes a private GitHub Packages build and never npm', () => {
     expect(devWorkflow).toContain(
       'permissions:\n      contents: read\n      packages: write\n',
