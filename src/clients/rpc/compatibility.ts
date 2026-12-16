@@ -1,8 +1,8 @@
 import type { Chain } from 'viem'
 import type { EvmChainReference } from '../../chains/types'
 import type { ProviderInput } from '../../config/input'
-import { createRpcReadPort } from './client'
 import type { RpcReadPort } from './port'
+import { contractReads, createChainClient } from './reader'
 import type { RpcProvider } from './types'
 
 function resolveCompatibilityProvider(
@@ -22,9 +22,11 @@ export function materializeRpcReader(input: {
       id: input.chain.id,
       caip2: `eip155:${input.chain.id}`,
     },
-    rpc: createRpcReadPort(
-      input.chain,
-      resolveCompatibilityProvider(input.provider),
+    rpc: contractReads(
+      createChainClient(
+        input.chain,
+        resolveCompatibilityProvider(input.provider),
+      ),
     ),
   }
 }
