@@ -40,6 +40,7 @@ import {
 import type {
   ResolvedSessionSignerSet,
   Session,
+  SessionEnableData,
 } from '../modules/validators/smart-sessions/types'
 import {
   intentSigningTopology,
@@ -51,7 +52,6 @@ import type {
   SignerInvocationPort,
   SigningCheckpointPort,
 } from '../signing/types'
-import type { IntentSessionSelection } from '../transactions/intents/types'
 
 type Environment = 'production' | 'development'
 
@@ -80,7 +80,10 @@ export interface IntentExecutorOperationInput {
   readonly chain: EvmChainReference
   readonly calls: readonly Call[]
   readonly expires?: number
-  readonly grant?: IntentSessionSelection['byChain'][number]
+  readonly grant?: {
+    readonly session: Session
+    readonly enableData?: SessionEnableData
+  }
 }
 
 export interface PreparedIntentExecutorOperation {

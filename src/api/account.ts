@@ -1,7 +1,6 @@
 import type {
   Address,
   Chain,
-  Hash,
   HashTypedDataParameters,
   Hex,
   SignableMessage,
@@ -47,9 +46,7 @@ import type {
 } from '../clients/orchestrator/types'
 import type {
   AccountTransaction,
-  CalldataInput,
   CallInput,
-  ChainSessionConfig,
   EvmAccountConfig,
   EvmOriginTransaction,
   EvmTransaction,
@@ -91,8 +88,16 @@ import {
   MismatchedOwnerSignaturesError,
   QuoteNotInPreparedTransactionError,
 } from '../errors/execution'
-import type { PreparedIntentExecutorOperation } from '../execution/operation'
-import type { SubmittedIntentExecution } from '../execution/submission'
+import { createAccountExecution, normalizeCall } from '../execution/account'
+import type {
+  ExecutionInput,
+  ExecutionReceipt,
+  PreparedExecution,
+  SignedExecution,
+  SubmitExecutionOptions,
+  SubmittedExecution,
+  WaitForExecutionOptions,
+} from '../execution/types'
 import { resolveHyperCoreAction } from '../hypercore/resolve'
 import type { HyperCoreOptions } from '../hypercore/types'
 import {
@@ -178,87 +183,6 @@ interface SubmitTransactionOptions {
 export interface SignedIntentData {
   /** One proof per signing request, in the requested order. */
   proofs: SigningProof[]
-}
-
-/** Sponsored calls on one EVM chain. Omit `grant` to use the configured owners. */
-export interface ExecutionInput {
-  readonly chain: Chain
-  readonly calls: readonly [CalldataInput, ...CalldataInput[]]
-  /** Unix seconds. Defaults to two minutes from preparation where signed expiry is supported. */
-  readonly expires?: number
-  readonly grant?: ChainSessionConfig
-}
-
-/** A signing handle bound to the account instance that prepared it. */
-class PreparedExecution {
-  private declare readonly executionHandle: never
-  readonly account: Address
-  readonly chainId: number
-  readonly intentId: bigint
-  declare readonly expires?: bigint
-  readonly digest: Hash
-
-  constructor({ operation, digest }: PreparedIntentExecutorOperation) {
-    this.account = operation.account
-    this.chainId = operation.chainId
-    this.intentId = operation.nonce
-    this.digest = digest
-    if (operation.expires !== undefined) this.expires = operation.expires
-    Object.freeze(this)
-  }
-}
-
-export type { PreparedExecution }
-
-/** An encoded IntentExecutor call ready for relay on `chainId`. */
-export interface SignedExecution extends Readonly<PreparedExecution> {
-  readonly call: { readonly to: Address; readonly data: Hex }
-}
-
-/** Options for `submitExecution`. */
-export interface SubmitExecutionOptions {
-  /**
-   * Prepare and sign a replacement execution. The SDK calls it at most once,
-   * only after the submission failed or timed out and a finalized block is
-   * past the signed expiry with no execution found.
-   */
-  readonly replace?: () => Promise<SignedExecution>
-}
-
-/** A submitted execution, bound to the account instance that submitted it. */
-class SubmittedExecution {
-  private declare readonly submissionHandle: never
-  readonly account: Address
-  readonly chainId: number
-  /** The intent ID, which is also the execution's onchain nonce. */
-  readonly intentId: bigint
-  /** Unix seconds after which the execution can no longer run. */
-  declare readonly expires?: bigint
-
-  constructor({ account, chain, intentId, expires }: SubmittedIntentExecution) {
-    this.account = account
-    this.chainId = chain.id
-    this.intentId = intentId
-    if (expires !== undefined) this.expires = expires
-    Object.freeze(this)
-  }
-}
-
-export type { SubmittedExecution }
-
-/** Options for waiting on a submitted execution. */
-export interface WaitForExecutionOptions {
-  /**
-   * Longest time to wait, in milliseconds, before throwing
-   * `WaitForExecutionTimeoutError`. Defaults to three minutes, which is
-   * usually shorter than an L2's finality lag.
-   */
-  readonly timeout?: number
-}
-
-/** The transaction that ran a submitted execution. */
-export interface ExecutionReceipt {
-  readonly transactionHash: Hash
 }
 
 type Compat = LegacyAccountConfig<unknown>
@@ -1405,23 +1329,6 @@ export function createAccountFacade<C extends RhinestoneAccountConfig>(
   // Intent identity caches are facade-scoped. Values crossing account/SDK
   // instances are reconstructed and validated by the receiving account.
   const preparedIntents = new WeakMap<object, CachedPreparedIntent>()
-  const executions = new WeakMap<
-    PreparedExecution,
-    PreparedIntentExecutorOperation
-  >()
-  const signedExecutions = new WeakSet<SignedExecution>()
-  const submittedExecutions = new WeakMap<
-    SubmittedExecution,
-    SubmittedIntentExecution
-  >()
-  const requireSigned = (signed: SignedExecution) => {
-    if (!signedExecutions.has(signed)) {
-      throw new UnsupportedAccountCapabilityError(
-        'Submit the unchanged result of signExecution on this account.',
-      )
-    }
-    return signed
-  }
   const signedIntents = new WeakMap<object, SignedIntent<Compat>>()
   const context = (
     method: AccountInvocationContext<LegacyAccountConfig<unknown>>['method'],
@@ -1434,6 +1341,24 @@ export function createAccountFacade<C extends RhinestoneAccountConfig>(
   const workflowsFor = (
     ctx: AccountInvocationContext<LegacyAccountConfig<unknown>>,
   ) => composition.createAccount(ctx).workflows
+  const execution = createAccountExecution({
+    prepare: (input) => {
+      const ctx = context('prepare-intent')
+      return workflowsFor(ctx).prepareExecution(ctx, input)
+    },
+    sign: (prepared) => {
+      const ctx = context('sign-intent')
+      return workflowsFor(ctx).signExecution(ctx, prepared)
+    },
+    submit: (signed, replace) => {
+      const ctx = context('submit-intent')
+      return workflowsFor(ctx).submitExecution(ctx, signed, replace)
+    },
+    wait: (submitted, timeout) => {
+      const ctx = context('wait-for-execution')
+      return workflowsFor(ctx).waitForExecution(ctx, submitted, timeout)
+    },
+  })
   const solana = (() => {
     const branch = publicConfig.solana
     // `attachAccount` captures a managed entry with its Swig, derived from the
@@ -1522,46 +1447,9 @@ export function createAccountFacade<C extends RhinestoneAccountConfig>(
 
   const account: ManagedEvmAccount<C> & ManagedSolanaDeployment = {
     config: publicConfig as Readonly<CapturedConfig<C>>,
-    async prepareExecution({ chain, calls, expires, grant }) {
-      const ctx = context('prepare-intent')
-      const prepared = await workflowsFor(ctx).prepareExecution(ctx, {
-        chain: toEvmChainReference(chain.id),
-        calls: calls.map((call) => normalizeCall(call, chain.id)),
-        ...(expires === undefined ? {} : { expires }),
-        ...(grant
-          ? { grant: { ...grant, session: { ...grant.session } } }
-          : {}),
-      })
-      const handle = new PreparedExecution(prepared)
-      executions.set(handle, prepared)
-      return handle
-    },
-    async signExecution(handle) {
-      const prepared = executions.get(handle)
-      if (!prepared) {
-        throw new UnsupportedAccountCapabilityError(
-          'Use the original handle returned by prepareExecution on this account.',
-        )
-      }
-      const ctx = context('sign-intent')
-      const call = await workflowsFor(ctx).signExecution(ctx, prepared)
-      const signed = Object.freeze({ ...handle, call: Object.freeze(call) })
-      signedExecutions.add(signed)
-      return signed
-    },
-    async submitExecution(signed, options) {
-      requireSigned(signed)
-      const replace = options?.replace
-      const ctx = context('submit-intent')
-      const submitted = await workflowsFor(ctx).submitExecution(
-        ctx,
-        signed,
-        replace && (async () => requireSigned(await replace())),
-      )
-      const handle = new SubmittedExecution(submitted)
-      submittedExecutions.set(handle, submitted)
-      return handle
-    },
+    prepareExecution: execution.prepareExecution,
+    signExecution: execution.signExecution,
+    submitExecution: execution.submitExecution,
     deploy: (async (
       vm: AccountVm,
       chain: Chain | SolanaChain,
@@ -1967,20 +1855,10 @@ export function createAccountFacade<C extends RhinestoneAccountConfig>(
       result: TransactionResult | UserOperationResult | SubmittedExecution,
       options?: WaitForExecutionOptions,
     ): Promise<TransactionStatus | UserOperationReceipt | ExecutionReceipt> => {
-      const ctx = context('wait-for-execution')
       if (!('type' in result)) {
-        const submitted = submittedExecutions.get(result)
-        if (!submitted) {
-          throw new UnsupportedAccountCapabilityError(
-            'Use the original handle returned by submitExecution on this account.',
-          )
-        }
-        return workflowsFor(ctx).waitForExecution(
-          ctx,
-          submitted,
-          options?.timeout,
-        )
+        return execution.waitForExecution(result, options)
       }
+      const ctx = context('wait-for-execution')
       if (result.type === 'intent') {
         return workflowsFor(ctx)
           .waitForIntentStatus(ctx, result.id)
@@ -3122,17 +3000,6 @@ function adaptCall(call: CallInput, chainId: number | undefined) {
     throw new Error('Destination calls are not supported for non-EVM chains')
   }
   return normalizeCall(call, chainId)
-}
-
-function normalizeCall(
-  call: Exclude<CallInput, { resolve: unknown }>,
-  chainId: number,
-) {
-  return {
-    target: normalizeTokenAddress(call.to, chainId, false) as Address,
-    value: call.value ?? 0n,
-    data: call.data ?? '0x',
-  }
 }
 
 function adaptSessionSelection(
