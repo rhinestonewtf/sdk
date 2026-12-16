@@ -78,19 +78,14 @@ export interface ResolvedAccountConfig {
 }
 
 export type AccountInvocationKind =
-  | 'deploy'
   | 'is-deployed'
-  | 'setup'
   | 'get-init-data'
   | 'sign-eip7702-init-data'
-  | 'prepare-intent'
-  | 'get-intent-messages'
-  | 'sign-intent'
-  | 'assemble-intent'
-  | 'sign-authorizations'
+  | 'prepare-execution'
+  | 'sign-execution'
   | 'sign-message'
   | 'sign-typed-data'
-  | 'submit-intent'
+  | 'submit-execution'
   | 'prepare-user-operation'
   | 'sign-user-operation'
   | 'submit-user-operation'

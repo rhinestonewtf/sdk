@@ -72,19 +72,13 @@ export function encodeValidatorContribution(
       })
     }
     case 'smart-session': {
-      const signature = codec.signerCodec
-        ? encodeValidatorContribution(codec.signerCodec, contributions)
-        : contributions.length === 1 && contributions[0]?.kind === 'session'
-          ? contributions[0].signature
-          : undefined
-      if (!signature) throw new Error('Smart Session signer result is missing')
       return encodeSmartSessionContribution({
         mode: codec.mode,
         permissionId: codec.permissionId,
-        signature,
-        ...(codec.claimPolicyData
-          ? { claimPolicyData: codec.claimPolicyData }
-          : {}),
+        signature: encodeValidatorContribution(
+          codec.signerCodec,
+          contributions,
+        ),
         ...(codec.enableData ? { enableData: codec.enableData } : {}),
       })
     }

@@ -35,21 +35,18 @@ import {
   readModuleInstallations,
   readOwners,
 } from '../modules/read-core'
-import { defineValidator } from '../modules/validators/definition'
 import { resolveValidator } from '../modules/validators/resolve'
 import { ecdsaSignerId } from '../modules/validators/signer-id'
 import {
   getSessionDetails as buildSessionDetails,
   SESSION_LOCK_TAG,
 } from '../modules/validators/smart-sessions/authorization'
-import { getSmartSessionEmissaryAddress } from '../modules/validators/smart-sessions/module'
 import {
   readSessionEnabled,
   readSessionNonce,
   readSessionNonceAndEnabled,
 } from '../modules/validators/smart-sessions/state'
 import type {
-  ResolvedSessionSignerSet,
   Session,
   SessionDetails,
   SessionDetailsOptions,
@@ -65,6 +62,7 @@ import {
   createNexusEip7702InitTypedData,
   signNexusEip7702Init,
 } from '../signing/eip7702'
+import { signErc1271 } from '../signing/erc1271'
 import { createValidatorSigningTasks, signingTopology } from '../signing/plan'
 import {
   resolveSessionEnableChain,
@@ -99,11 +97,9 @@ import type {
   CoreDependencies,
   ProjectWorkflows,
 } from './compose-types'
-import { signRuntimeMessage, signRuntimeTypedData } from './direct-signing'
 import { getAppFeeBalances } from './queries/app-fees'
 import { getPortfolio } from './queries/portfolio'
 import { createSession, validateSession } from './queries/session'
-import type { IntentSessionSelection } from './signer-selection'
 
 export type {
   AccountComposition,
@@ -113,19 +109,6 @@ export type {
   CoreDependencies,
   ProjectWorkflows,
 } from './compose-types'
-
-const sessionEnabledAbi = [
-  {
-    type: 'function',
-    name: 'isPermissionEnabled',
-    stateMutability: 'view',
-    inputs: [
-      { name: 'account', type: 'address' },
-      { name: 'permissionId', type: 'bytes32' },
-    ],
-    outputs: [{ name: 'enabled', type: 'bool' }],
-  },
-] as const
 
 export function createCoreComposition<CompatibilityConfig = unknown>(
   config: ResolvedSdkConfig,
@@ -216,56 +199,10 @@ function createAccountComposition<CompatibilityConfig>(
     getAddress: (context, chain) =>
       createStaticAccountRuntime(context.account, chain, false).identity
         .address,
-    signMessage: async (context, input) => {
-      const account = createAccountRuntimePort(context.account, dependencies)
-      const session =
-        input.signers?.kind === 'smart-session'
-          ? directSession(input.signers, input.chain)
-          : undefined
-      return signRuntimeMessage({
-        ...input,
-        runtime: await account.forChain(input.chain),
-        signerInvoker: signerInvoker(
-          context.account,
-          dependencies,
-          session
-            ? defineValidator(session.session.owners, 'smart-session-validator')
-            : input.signers?.kind === 'owner'
-              ? input.signers.validator
-              : undefined,
-        ),
-        checkpoints: checkpointPort(context.account, dependencies),
-        ...(input.signers?.kind === 'owner'
-          ? { selection: input.signers }
-          : {}),
-        ...(session ? { session } : {}),
-      })
-    },
-    signTypedData: async (context, input) => {
-      const account = createAccountRuntimePort(context.account, dependencies)
-      const session =
-        input.signers?.kind === 'smart-session'
-          ? directSession(input.signers, input.chain)
-          : undefined
-      return signRuntimeTypedData({
-        ...input,
-        runtime: await account.forChain(input.chain),
-        signerInvoker: signerInvoker(
-          context.account,
-          dependencies,
-          session
-            ? defineValidator(session.session.owners, 'smart-session-validator')
-            : input.signers?.kind === 'owner'
-              ? input.signers.validator
-              : undefined,
-        ),
-        checkpoints: checkpointPort(context.account, dependencies),
-        ...(input.signers?.kind === 'owner'
-          ? { selection: input.signers }
-          : {}),
-        ...(session ? { session } : {}),
-      })
-    },
+    signMessage: (context, input) =>
+      signAccountContent(context.account, dependencies, input),
+    signTypedData: (context, input) =>
+      signAccountContent(context.account, dependencies, input),
     signEip7702InitData: (context) =>
       signEip7702InitData(context.account, dependencies),
     prepareExecution: (context, input) =>
@@ -548,7 +485,7 @@ async function signAccountEnableSession<CompatibilityConfig>(
   )
   const result = await signSessionEnablement({
     context: signing,
-    checkpoints: checkpointPort(context.account, dependencies),
+    checkpoints: checkpointPort(dependencies),
     planInput: {
       typedData: details.data,
       signingMaterial: route.material,
@@ -586,8 +523,17 @@ function executionContext<CompatibilityConfig>(
 ): IntentExecutorOperationContext {
   return {
     account: createAccountRuntimePort(account, dependencies),
-    signerInvoker: signerInvoker(account, dependencies),
-    checkpoints: checkpointPort(account, dependencies),
+    signerInvoker: (validator) =>
+      signerInvoker(account, dependencies, validator),
+    checkpoints: checkpointPort(dependencies),
+    isSessionEnabled: ({ construction, identity }, session) =>
+      readSessionEnabled({
+        rpc: dependencies.rpc.forChain(construction.chain),
+        chain: construction.chain,
+        account: identity.address,
+        session,
+        environment: construction.sessions.environment,
+      }),
     clock: dependencies.clock,
     isModuleInstalled: async ({ construction, identity }, module) => {
       const { chain } = construction
@@ -632,7 +578,7 @@ function userOperationContext<CompatibilityConfig>(
       dependencies,
       selection?.validator,
     ),
-    checkpoints: checkpointPort(context.account, dependencies),
+    checkpoints: checkpointPort(dependencies),
     clock: dependencies.clock,
   }
 }
@@ -735,24 +681,26 @@ function validatorOwners(validator: ResolvedValidatorDefinition | undefined) {
     : validator.owners
 }
 
-function directSession(
-  selection: IntentSessionSelection,
-  chain: import('../chains/types').EvmChainReference,
-): ResolvedSessionSignerSet {
-  const selected = selection.byChain[chain.id]
-  if (!selected) throw new Error(`No session configured for chain ${chain.id}`)
-  return {
-    kind: 'smart-session',
-    session: selected.session,
-    ...(selected.enableData ? { enableData: selected.enableData } : {}),
-    verifyExecutions: false,
-  }
-}
-
-function checkpointPort(
+async function signAccountContent(
   account: ResolvedAccountConfig,
   dependencies: CoreDependencies,
-): SigningCheckpointPort {
+  input: Parameters<
+    AccountWorkflows['signMessage'] | AccountWorkflows['signTypedData']
+  >[1],
+) {
+  return signErc1271(
+    {
+      signerInvoker: (validator) =>
+        signerInvoker(account, dependencies, validator),
+      checkpoints: checkpointPort(dependencies),
+    },
+    await materializeAccountRuntime(account, dependencies, input.chain),
+    input,
+    input.signers,
+  )
+}
+
+function checkpointPort(dependencies: CoreDependencies): SigningCheckpointPort {
   return {
     read: async (checkpoint) => {
       const rpc = dependencies.rpc.forChain(checkpoint.chain)
@@ -782,20 +730,6 @@ function checkpointPort(
               ...(code ? { code } : {}),
             },
           ]
-        }
-        case 'session-enabled': {
-          const enabled = await rpc.readContract<boolean>(
-            { chain: checkpoint.chain },
-            {
-              address: getSmartSessionEmissaryAddress(
-                account.sessions.environment,
-              ),
-              abi: sessionEnabledAbi,
-              functionName: 'isPermissionEnabled',
-              args: [checkpoint.account, checkpoint.permissionId],
-            },
-          )
-          return [{ kind: 'session-enabled', id: checkpoint.id, enabled }]
         }
       }
     },

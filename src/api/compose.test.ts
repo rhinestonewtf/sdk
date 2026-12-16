@@ -35,7 +35,7 @@ function fixture() {
     owners: { type: 'ecdsa', accounts: [owner] },
   })
   const context: AccountInvocationContext<Record<string, never>> = {
-    method: 'prepare-intent',
+    method: 'prepare-execution',
     sdk,
     account,
     compatibilityConfig: {},
@@ -292,7 +292,7 @@ describe('internal core composition', () => {
     })
     const signers = {
       kind: 'smart-session' as const,
-      byChain: { 1: { session } },
+      session,
     }
     const typedData = {
       domain: { chainId: 1, verifyingContract: target },
@@ -356,7 +356,7 @@ describe('internal core composition', () => {
       })
       const signers = {
         kind: 'smart-session' as const,
-        byChain: { 1: { session } },
+        session,
       }
       const typedData = {
         domain: { chainId: 1, verifyingContract: target },

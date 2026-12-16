@@ -33,6 +33,7 @@ import type {
   SessionDetails,
   SessionDetailsOptions,
 } from '../modules/validators/smart-sessions/types'
+import type { Erc1271Signer } from '../signing/erc1271'
 import type {
   OwnerSignerSelection,
   SignerInvocationPort,
@@ -45,7 +46,6 @@ import type {
   UserOperationInput,
   UserOperationStatus,
 } from '../transactions/user-operations/types'
-import type { IntentSessionSelection } from './signer-selection'
 
 export interface CoreDependencies {
   readonly orchestrator: OrchestratorPort
@@ -88,7 +88,7 @@ export interface AccountWorkflows<CompatibilityConfig = unknown> {
     input: {
       readonly message: SignableMessage
       readonly chain: import('../chains/types').EvmChainReference
-      readonly signers?: OwnerSignerSelection | IntentSessionSelection
+      readonly signers?: Erc1271Signer
     },
   ) => Promise<{
     readonly signature: Hex
@@ -99,7 +99,7 @@ export interface AccountWorkflows<CompatibilityConfig = unknown> {
     input: {
       readonly typedData: TypedDataDefinition
       readonly chain: import('../chains/types').EvmChainReference
-      readonly signers?: OwnerSignerSelection | IntentSessionSelection
+      readonly signers?: Erc1271Signer
     },
   ) => Promise<{
     readonly signature: Hex

@@ -88,9 +88,7 @@ export async function signNexusEip7702Init(input: {
     checkpoints: input.checkpoints,
     artifactId: 'nexus-eip7702-init-signature',
   })
-  const signature = transcript.stages[0].outputs[
-    'nexus-eip7702-init-signature'
-  ] as Hex
+  const signature = transcript.stages[0].outputs['nexus-eip7702-init-signature']
   return { signature, transcript }
 }
 
@@ -142,7 +140,6 @@ export function createAuthorizationListPlan(
         chain,
         account: input.account,
       },
-      priorOutputs: [],
       taskTemplates: [
         {
           id: taskId,
@@ -228,7 +225,6 @@ function directSigningPlan(input: {
       {
         id: input.stageId,
         checkpoint: { kind: 'none', id: `${input.stageId}-no-read` },
-        priorOutputs: [],
         taskTemplates: [input.task],
         schedule: [
           {

@@ -137,7 +137,6 @@ describe('UserOperation domain', () => {
       adapter: {
         capabilities: {
           supportsUserOperations: true,
-          supportsOriginSignatureReuse: true,
         },
       },
     } as unknown as AccountRuntime

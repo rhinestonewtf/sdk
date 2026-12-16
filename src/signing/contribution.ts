@@ -1,13 +1,8 @@
 import { encodeValidatorContribution } from '../modules/validators/contribution'
-import { encodeEcdsaRecoveryValue } from '../modules/validators/ownable'
-import type {
-  ValidatorContributionCodec,
-  ValidatorContributionInput,
-} from '../modules/validators/types'
+import type { ValidatorContributionInput } from '../modules/validators/types'
 import type {
   ArtifactAssemblyPlan,
   MaterializedSigningStage,
-  PlannedValidatorContributionCodec,
   RawSignerResult,
 } from './types'
 
@@ -16,15 +11,9 @@ export function encodePlannedValidatorContribution(input: {
   readonly stage: MaterializedSigningStage
   readonly results: Readonly<Record<string, RawSignerResult>>
 }): `0x${string}` {
-  const codec = resolvePlannedValidatorCodec(
-    input.artifact.validatorCodec,
-    input.stage,
-  )
+  const codec = input.artifact.validatorCodec
   if (codec.kind === 'none') {
     throw new Error(`Artifact ${input.artifact.id} has no validator codec`)
-  }
-  if (input.artifact.input.kind !== 'task-results') {
-    throw new Error(`Artifact ${input.artifact.id} does not use task results`)
   }
   const planned = input.artifact.input.taskIds.map((taskId) => {
     const task = input.stage.tasks.find(({ id }) => id === taskId)
@@ -61,18 +50,6 @@ export function encodePlannedValidatorContribution(input: {
   return encodeValidatorContribution(codec, factors)
 }
 
-export function resolvePlannedValidatorCodec(
-  codec: PlannedValidatorContributionCodec | { readonly kind: 'none' },
-  stage: MaterializedSigningStage,
-): ValidatorContributionCodec | { readonly kind: 'none' } {
-  if (codec.kind !== 'smart-session-state') return codec
-  const fact = stage.facts.find(({ id }) => id === codec.factId)
-  if (fact?.kind !== 'session-enabled') {
-    throw new Error(`Session-state fact ${codec.factId} is missing`)
-  }
-  return fact.enabled ? codec.whenEnabled : codec.whenDisabled
-}
-
 function contributionFromResult(
   metadata: NonNullable<
     MaterializedSigningStage['tasks'][number]['contribution']
@@ -104,17 +81,6 @@ function contributionFromResult(
         challengeIndex: result.challengeIndex,
         typeIndex: result.typeIndex,
         userVerificationRequired: result.userVerificationRequired,
-      }
-    case 'session':
-      if (result.kind !== 'ecdsa-signature') {
-        throw new Error('Session task returned an incompatible result')
-      }
-      return {
-        kind: 'session',
-        signature: encodeEcdsaRecoveryValue(
-          result.signature,
-          metadata.recoveryEncoding,
-        ),
       }
     case 'authorization':
       throw new Error('Authorization results are not validator contributions')

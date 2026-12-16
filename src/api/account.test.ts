@@ -16,9 +16,9 @@ import { SignerNotSupportedError } from '../errors/execution'
 import type { EvmAccountConfig } from '../evm/index'
 import { RhinestoneSDK } from '../index'
 import { ecdsaSignerId } from '../modules/validators/signer-id'
+import type { Erc1271Signer } from '../signing/erc1271'
 import { createAccountFacade } from './account'
 import type { CoreComposition } from './compose-types'
-import type { AdaptedSignerSelection } from './signer-selection'
 
 const DEV_ORCHESTRATOR_URL = 'https://dev.v1.orchestrator.rhinestone.dev'
 const PROD_ORCHESTRATOR_URL = 'https://v1.orchestrator.rhinestone.dev'
@@ -675,10 +675,7 @@ describe('account boundary adapters', () => {
       owners: { type: 'ecdsa', accounts: [owner] },
     }
     const signMessage = vi.fn(
-      async (
-        _context: unknown,
-        _input: { signers?: AdaptedSignerSelection },
-      ) => ({
+      async (_context: unknown, _input: { signers?: Erc1271Signer }) => ({
         signature: '0x12' as const,
         transcript: {
           planKind: 'account-message' as const,
@@ -688,10 +685,7 @@ describe('account boundary adapters', () => {
       }),
     )
     const signTypedData = vi.fn(
-      async (
-        _context: unknown,
-        _input: { signers?: AdaptedSignerSelection },
-      ) => ({
+      async (_context: unknown, _input: { signers?: Erc1271Signer }) => ({
         signature: '0x34' as const,
         transcript: {
           planKind: 'account-typed-data' as const,

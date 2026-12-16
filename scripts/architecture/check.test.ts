@@ -47,11 +47,11 @@ describe('architecture rules', () => {
     ).toContain('actions-api')
   })
 
-  test('keeps nested transaction workflows isolated', () => {
+  test('keeps execution independent of UserOperations', () => {
     const violations = analyzeArchitecture(
       graph([
         {
-          from: 'src/transactions/intents/send.ts',
+          from: 'src/execution/submission.ts',
           to: 'src/transactions/user-operations/send.ts',
           typeOnly: false,
         },
@@ -61,7 +61,7 @@ describe('architecture rules', () => {
     expect(violations.map(({ rule }) => rule)).toContain('workflow-isolation')
   })
 
-  test('keeps the orchestrator-v2 path off the v1 client and intent workflow', () => {
+  test('keeps the orchestrator-v2 path off the v1 client', () => {
     for (const from of [
       'src/execution/operation.ts',
       'src/clients/orchestrator-v2/client.ts',
@@ -69,7 +69,7 @@ describe('architecture rules', () => {
     ]) {
       for (const to of [
         'src/clients/orchestrator/errors.ts',
-        'src/transactions/intents/types.ts',
+        'src/clients/orchestrator/public.ts',
       ]) {
         expect(
           analyzeArchitecture(graph([{ from, to, typeOnly: true }])).map(
@@ -105,7 +105,7 @@ describe('architecture rules', () => {
 
     expect(
       rules(
-        'src/transactions/intents/prepare.ts',
+        'src/transactions/user-operations/workflow.ts',
         'src/execution/operation.ts',
       ),
     ).toContain('workflow-isolation')

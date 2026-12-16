@@ -256,7 +256,6 @@ export function createNexusAdapter(
       supportsUserOperations: true,
       supportsEip7702Adoption: true,
       supportsSmartSessions: true,
-      supportsOriginSignatureReuse: true,
       signatureEnvelope: { kind: 'nexus', validator },
     },
     getIdentity: (input) => ({

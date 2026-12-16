@@ -163,7 +163,6 @@ export function createKernelAdapter(
       supportsUserOperations: true,
       supportsEip7702Adoption: false,
       supportsSmartSessions: true,
-      supportsOriginSignatureReuse: true,
       signatureEnvelope: { kind: 'kernel', validator, isRoot: true },
     },
     getIdentity: (input) => ({

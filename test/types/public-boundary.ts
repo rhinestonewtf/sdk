@@ -186,8 +186,8 @@ async function declareWidenedConfig(sdk: RhinestoneSDK) {
   const config = null as unknown as RhinestoneAccountConfig
   const widened = await sdk.createAccount(config)
   const maybeEvm: Address | undefined = widened.getAddress('evm')
-  // @ts-expect-error a widened config does not prove a managed source
-  widened.prepareTransaction({})
+  // @ts-expect-error a widened config does not prove a managed EVM account
+  widened.prepareExecution({ chain: mainnet, calls: [{ to: recipient }] })
   void maybeEvm
 }
 void declareWidenedConfig

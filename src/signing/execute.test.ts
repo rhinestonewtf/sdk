@@ -93,7 +93,6 @@ describe('signing plan materialization and execution', () => {
         {
           id: 'stage',
           checkpoint: { kind: 'none', id: 'none' },
-          priorOutputs: [],
           taskTemplates: [
             {
               ...task('message'),
@@ -153,7 +152,6 @@ describe('signing plan materialization and execution', () => {
         },
       },
       facts: [],
-      priorOutputs: {},
     })
     expect(stage.tasks.map(({ invocation }) => invocation.kind)).toEqual([
       'ecdsa-sign-message',
@@ -197,50 +195,9 @@ describe('signing plan materialization and execution', () => {
           code: `0xef0100${contract.slice(2)}`,
         },
       ],
-      priorOutputs: {},
     })
     expect(materialized.tasks).toEqual([])
     expect(materialized.schedule).toEqual([])
-  })
-
-  test('resolves prior artifacts and checkpoint bytes as message inputs', () => {
-    const plan = directPlan([])
-    const base = {
-      ...task('prior'),
-      payload: {
-        source: 'prior-output' as const,
-        stageId: 'one',
-        outputId: 'sig',
-        selection: 'whole' as const,
-      },
-    }
-    const stage = {
-      ...plan.stages[0],
-      taskTemplates: [
-        base,
-        {
-          ...task('fact'),
-          payload: {
-            source: 'checkpoint-fact' as const,
-            checkpointId: 'read',
-            factId: 'code',
-          },
-        },
-      ],
-    }
-    const materialized = materializeSigningStage({
-      plan,
-      stage,
-      payloads: {},
-      facts: [{ kind: 'delegation-code', id: 'code', code: payloadId }],
-      priorOutputs: { 'one:sig': signature },
-    })
-    expect(materialized.tasks[0].invocation).toMatchObject({
-      message: { raw: signature },
-    })
-    expect(materialized.tasks[1].invocation).toMatchObject({
-      message: { raw: payloadId },
-    })
   })
 
   test('adds stable plan, task, and stage diagnostics', async () => {
@@ -283,7 +240,7 @@ describe('signing plan materialization and execution', () => {
     expect(() => validateSigningPlan(unscheduled)).toThrow('unscheduled')
 
     const route = createSingleStageSigningPlan({
-      kind: 'intent-full',
+      kind: 'execution',
       payload: { kind: 'intent', id: payloadId },
       configuredTopology: topology,
       effectiveSelection: selection,
@@ -292,7 +249,7 @@ describe('signing plan materialization and execution', () => {
       artifacts: [
         {
           id: 'sig',
-          usage: 'intent-origin',
+          usage: 'execution',
           validatorCodec: { kind: 'none' },
           erc7739: { kind: 'none' },
           accountEnvelope: { kind: 'none' },
@@ -371,7 +328,7 @@ describe('signing plan materialization and execution', () => {
     )
   })
 
-  test('rejects undeclared dependencies and invalid session-state routes', () => {
+  test('rejects undeclared dependencies and incomplete session enablement', () => {
     const createArtifactPlan = () =>
       mutablePlan(
         createSingleStageSigningPlan({
@@ -394,38 +351,6 @@ describe('signing plan materialization and execution', () => {
         }),
       )
 
-    const unavailable = directPlan([])
-    unavailable.stages[0].priorOutputs.push({
-      stageId: 'missing-stage',
-      outputId: 'missing',
-      selection: 'whole',
-    })
-    expect(() => validateSigningPlan(unavailable)).toThrow('unavailable')
-
-    for (const [payload, message] of [
-      [
-        {
-          source: 'prior-output' as const,
-          stageId: 'missing-stage',
-          outputId: 'missing',
-          selection: 'whole' as const,
-        },
-        'undeclared prior output',
-      ],
-      [
-        {
-          source: 'checkpoint-fact' as const,
-          checkpointId: 'missing-read',
-          factId: 'missing',
-        },
-        'undeclared checkpoint',
-      ],
-    ] as const) {
-      const invalid = directPlan([task('dependency')])
-      invalid.stages[0].taskTemplates[0].payload = payload
-      expect(() => validateSigningPlan(invalid)).toThrow(message)
-    }
-
     const delegation = directPlan([task('delegation')])
     delegation.stages[0].taskTemplates[0].when = {
       kind: 'delegation-required',
@@ -443,98 +368,23 @@ describe('signing plan materialization and execution', () => {
     }
     expect(() => validateSigningPlan(outsideTask)).toThrow('outside its stage')
 
-    const undeclaredReuse = createArtifactPlan()
-    undeclaredReuse.stages[0].artifacts[0].input = {
-      kind: 'reuse-artifact',
-      stageId: 'missing-stage',
-      artifactId: 'missing',
-      selection: 'whole',
-    }
-    expect(() => validateSigningPlan(undeclaredReuse)).toThrow(
-      'undeclared prior output',
-    )
-
-    const incompletePair = createArtifactPlan()
-    incompletePair.stages[0].artifacts[0].input = {
-      kind: 'session-claim-pair',
-      preClaimArtifactId: 'sig',
-      notarizedClaimArtifactId: 'missing',
-    }
-    expect(() => validateSigningPlan(incompletePair)).toThrow(
-      'unavailable component',
-    )
-
     const module = {
       kind: 'validator' as const,
       address: '0x3333333333333333333333333333333333333333' as const,
     }
-    const sessionCodec = (mode: 'use' | 'enable-and-use') => ({
-      kind: 'smart-session' as const,
-      validator: module,
-      mode,
-      permissionId: payloadId,
-      ...(mode === 'enable-and-use' ? { enableData: {} as never } : {}),
-    })
-    const createSessionPlan = () => {
-      const plan = createArtifactPlan()
-      plan.stages[0].checkpoint = {
-        kind: 'session-enabled',
-        id: 'session-enabled',
-        chain,
-        account: module.address,
-        permissionId: payloadId,
-      }
-      plan.stages[0].artifacts[0].validatorCodec = {
-        kind: 'smart-session-state',
-        factId: 'session-enabled',
-        whenEnabled: sessionCodec('use'),
-        whenDisabled: sessionCodec('enable-and-use'),
-      }
-      return plan
-    }
-    expect(() => validateSigningPlan(createSessionPlan())).not.toThrow()
-
-    const undeclaredState = createSessionPlan()
-    undeclaredState.stages[0].artifacts[0].validatorCodec = {
-      ...undeclaredState.stages[0].artifacts[0].validatorCodec,
-      factId: 'other',
-    } as never
-    expect(() => validateSigningPlan(undeclaredState)).toThrow(
-      'undeclared session-state fact',
-    )
-
-    const changedIdentity = createSessionPlan()
-    const changedCodec = changedIdentity.stages[0].artifacts[0]
-      .validatorCodec as Extract<
-      (typeof changedIdentity.stages)[number]['artifacts'][number]['validatorCodec'],
-      { kind: 'smart-session-state' }
-    >
-    changedIdentity.stages[0].artifacts[0].validatorCodec = {
-      ...changedCodec,
-      whenDisabled: {
-        ...changedCodec.whenDisabled,
-        permissionId: `0x${'44'.repeat(32)}`,
-      },
-    }
-    expect(() => validateSigningPlan(changedIdentity)).toThrow(
-      'changes Smart Session identity',
-    )
-
-    const invalidState = createSessionPlan()
-    const invalidCodec = invalidState.stages[0].artifacts[0]
-      .validatorCodec as typeof changedCodec
-    invalidState.stages[0].artifacts[0].validatorCodec = {
-      ...invalidCodec,
-      whenDisabled: { ...invalidCodec.whenDisabled, mode: 'use' },
-    }
-    expect(() => validateSigningPlan(invalidState)).toThrow(
-      'invalid Smart Session state route',
-    )
-
     const missingEnableData = createArtifactPlan()
     missingEnableData.stages[0].artifacts[0].validatorCodec = {
-      ...sessionCodec('enable-and-use'),
-      enableData: undefined,
+      kind: 'smart-session',
+      validator: module,
+      mode: 'enable-and-use',
+      permissionId: payloadId,
+      signerCodec: {
+        kind: 'ordered-threshold',
+        validator: module,
+        ownerOrder: ['a'],
+        threshold: 1,
+        recoveryEncoding: 'ethereum',
+      },
     }
     expect(() => validateSigningPlan(missingEnableData)).toThrow(
       'no Smart Session enable data',
@@ -580,7 +430,6 @@ describe('signing plan materialization and execution', () => {
           [payloadId]: { kind: 'message', message: { raw: payloadId } },
         },
         facts: [],
-        priorOutputs: {},
       }),
     ).toThrow('requires typed-data')
     expect(() =>
@@ -589,7 +438,6 @@ describe('signing plan materialization and execution', () => {
         stage,
         payloads: {},
         facts: [],
-        priorOutputs: {},
       }),
     ).toThrow('No payload material')
 
@@ -615,7 +463,6 @@ describe('signing plan materialization and execution', () => {
           [payloadId]: { kind: 'message', message: { raw: payloadId } },
         },
         facts: [],
-        priorOutputs: {},
       }),
     ).toThrow('Delegation fact')
 
@@ -642,86 +489,8 @@ describe('signing plan materialization and execution', () => {
           },
         },
         facts: [],
-        priorOutputs: {},
       }),
     ).toThrow('has no chain')
-
-    const priorStage = {
-      ...stage,
-      taskTemplates: [
-        {
-          ...task('prior'),
-          payload: {
-            source: 'prior-output' as const,
-            stageId: 'one',
-            outputId: 'structured',
-            selection: 'whole' as const,
-          },
-        },
-      ],
-    }
-    expect(() =>
-      materializeSigningStage({
-        plan,
-        stage: priorStage,
-        payloads: {},
-        facts: [],
-        priorOutputs: {
-          'one:structured': {
-            preClaimSig: '0x12',
-            notarizedClaimSig: '0x34',
-          },
-        },
-      }),
-    ).toThrow('not signable bytes')
-    expect(
-      materializeSigningStage({
-        plan,
-        stage: {
-          ...priorStage,
-          taskTemplates: [
-            {
-              ...priorStage.taskTemplates[0],
-              payload: {
-                source: 'prior-output',
-                stageId: 'one',
-                outputId: 'structured',
-                selection: 'pre-claim',
-              },
-            },
-          ],
-        },
-        payloads: {},
-        facts: [],
-        priorOutputs: {
-          'one:structured': {
-            preClaimSig: '0x12',
-            notarizedClaimSig: '0x34',
-          },
-        },
-      }).tasks[0].invocation,
-    ).toMatchObject({ message: { raw: '0x12' } })
-    expect(() =>
-      materializeSigningStage({
-        plan,
-        stage: {
-          ...stage,
-          taskTemplates: [
-            {
-              ...task('fact'),
-              payload: {
-                source: 'checkpoint-fact',
-                checkpointId: 'read',
-                factId: 'missing',
-              },
-            },
-          ],
-        },
-        payloads: {},
-        facts: [],
-        priorOutputs: {},
-      }),
-    ).toThrow('not signable bytes')
   })
 
   test('derives inspectable tasks and topology from validator definitions', () => {
@@ -880,21 +649,6 @@ describe('signing plan materialization and execution', () => {
       }),
     ).toThrow('no validator')
     expect(() =>
-      encodePlannedValidatorContribution({
-        artifact: {
-          ...artifact,
-          input: {
-            kind: 'reuse-artifact',
-            stageId: 'prior',
-            artifactId: 'prior',
-            selection: 'whole',
-          },
-        },
-        stage,
-        results: {},
-      }),
-    ).toThrow('does not use task results')
-    expect(() =>
       encodePlannedValidatorContribution({ artifact, stage, results: {} }),
     ).toThrow('incomplete')
     expect(() =>
@@ -938,165 +692,5 @@ describe('signing plan materialization and execution', () => {
         }),
       ).toThrow(expected)
     }
-    expect(() =>
-      encodePlannedValidatorContribution({
-        artifact,
-        stage: {
-          ...stage,
-          tasks: [
-            {
-              ...stage.tasks[0],
-              contribution: {
-                kind: 'session',
-                recoveryEncoding: 'ethereum',
-              },
-            },
-          ],
-        },
-        results: {
-          owner: {
-            kind: 'webauthn-assertion',
-            signature: '0x',
-            authenticatorData: '0x',
-            clientDataJSON: '{}',
-            challengeIndex: 0,
-            typeIndex: 0,
-            userVerificationRequired: false,
-          },
-        },
-      }),
-    ).toThrow('Session task')
-    expect(() =>
-      encodePlannedValidatorContribution({
-        artifact: {
-          ...artifact,
-          validatorCodec: {
-            kind: 'smart-session-state',
-            factId: 'enabled',
-            whenEnabled: {
-              kind: 'smart-session',
-              validator: artifact.validatorCodec.validator,
-              mode: 'use',
-              permissionId: payloadId,
-            },
-            whenDisabled: {
-              kind: 'smart-session',
-              validator: artifact.validatorCodec.validator,
-              mode: 'enable-and-use',
-              permissionId: payloadId,
-            },
-          },
-        },
-        stage,
-        results: { owner: { kind: 'ecdsa-signature', signature } },
-      }),
-    ).toThrow('Session-state fact')
-  })
-
-  test('encodes session signer recovery for the owning validator', () => {
-    const sessionSignature = `0x${'22'.repeat(64)}1b` as Hex
-    const validator = {
-      kind: 'validator' as const,
-      address: '0x3333333333333333333333333333333333333333' as const,
-    }
-    const artifact = {
-      id: 'signature',
-      stageId: 'stage',
-      usage: 'intent-pre-claim' as const,
-      input: { kind: 'task-results' as const, taskIds: ['owner'] },
-      validatorCodec: {
-        kind: 'smart-session' as const,
-        validator,
-        mode: 'pre-claim' as const,
-        permissionId: payloadId,
-      },
-      erc7739: { kind: 'none' as const },
-      accountEnvelope: { kind: 'none' as const },
-      erc6492: { kind: 'none' as const },
-    }
-    const stage = {
-      stageId: 'stage',
-      facts: [],
-      schedule: [],
-      tasks: [
-        {
-          ...task('owner'),
-          payload: { source: 'plan-payload' as const, payloadId },
-          contribution: {
-            kind: 'session' as const,
-            recoveryEncoding: 'validator-offset-4' as const,
-          },
-          invocation: {
-            kind: 'ecdsa-sign-message' as const,
-            message: { raw: payloadId },
-          },
-        },
-      ],
-    }
-
-    expect(
-      encodePlannedValidatorContribution({
-        artifact,
-        stage,
-        results: {
-          owner: { kind: 'ecdsa-signature', signature: sessionSignature },
-        },
-      }).endsWith('1f'),
-    ).toBe(true)
-  })
-
-  test('encodes a session ERC-1271 contribution in direct (notarized) mode', () => {
-    const sessionSignature = `0x${'22'.repeat(64)}1b` as Hex
-    const validator = {
-      kind: 'validator' as const,
-      address: '0x3333333333333333333333333333333333333333' as const,
-    }
-    const artifact = {
-      id: 'signature',
-      stageId: 'stage',
-      usage: 'erc1271' as const,
-      input: { kind: 'task-results' as const, taskIds: ['owner'] },
-      validatorCodec: {
-        kind: 'smart-session' as const,
-        validator,
-        mode: 'notarized' as const,
-        permissionId: payloadId,
-      },
-      erc7739: { kind: 'none' as const },
-      accountEnvelope: { kind: 'none' as const },
-      erc6492: { kind: 'none' as const },
-    }
-    const stage = {
-      stageId: 'stage',
-      facts: [],
-      schedule: [],
-      tasks: [
-        {
-          ...task('owner'),
-          payload: { source: 'plan-payload' as const, payloadId },
-          contribution: {
-            kind: 'session' as const,
-            recoveryEncoding: 'validator-offset-4' as const,
-          },
-          invocation: {
-            kind: 'ecdsa-sign-message' as const,
-            message: { raw: payloadId },
-          },
-        },
-      ],
-    }
-
-    const result = encodePlannedValidatorContribution({
-      artifact,
-      stage,
-      results: {
-        owner: { kind: 'ecdsa-signature', signature: sessionSignature },
-      },
-    })
-    // Direct-mode ERC-1271: a leading smart-session mode byte 0x00, followed
-    // immediately by the permissionId — never mode 0x01 and never a mode-less
-    // blob, so external ERC-1271 verifiers resolve the session on the first try.
-    expect(result.slice(0, 4)).toBe('0x00')
-    expect(result.slice(4, 68)).toBe(payloadId.slice(2))
   })
 })

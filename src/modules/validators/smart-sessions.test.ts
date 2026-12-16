@@ -37,14 +37,10 @@ import {
   toSession,
 } from './smart-sessions/resolve'
 import {
+  encodeSmartSessionContribution,
   encodeSmartSessionEnablePayload,
-  encodeSmartSessionSignature as packSignature,
 } from './smart-sessions/signature'
-import type {
-  ResolvedSessionSignerSet,
-  Session,
-  SessionPolicy,
-} from './smart-sessions/types'
+import type { Session, SessionPolicy } from './smart-sessions/types'
 
 // These tests assume the TimeFramePolicy is deployed on their chains.
 vi.mock('./smart-sessions/policies/addresses', async (importOriginal) => ({
@@ -1022,114 +1018,25 @@ describe('getPermissionId', () => {
   })
 })
 
-// ---------------------------------------------------------------------------
-// D. packSignature
-// ---------------------------------------------------------------------------
-
-describe('packSignature', () => {
-  test('verifyExecutions: false → MODE_USE (0x00) prefix', () => {
-    const signers: ResolvedSessionSignerSet = {
-      kind: 'smart-session',
-      session: baseSession,
-      verifyExecutions: false,
-    }
-    const result = packSignature(signers, dummySig)
-    expect(slice(result, 0, 1)).toBe('0x00')
-  })
-
-  test('verifyExecutions: false → bytes 1-32 are the permissionId', () => {
-    const signers: ResolvedSessionSignerSet = {
-      kind: 'smart-session',
-      session: baseSession,
-      verifyExecutions: false,
-    }
-    const result = packSignature(signers, dummySig)
-    const permissionId = getPermissionId(baseSession)
-    expect(slice(result, 1, 33)).toBe(permissionId)
-  })
-
-  test('verifyExecutions: false → total length > 66 bytes', () => {
-    const signers: ResolvedSessionSignerSet = {
-      kind: 'smart-session',
-      session: baseSession,
-      verifyExecutions: false,
-    }
-    const result = packSignature(signers, dummySig)
-    const byteLen = (result.length - 2) / 2
-    expect(byteLen).toBeGreaterThan(66)
-  })
-
-  test('verifyExecutions: true + enableData → MODE_ENABLE (0x01) prefix', () => {
-    const signers: ResolvedSessionSignerSet = {
-      kind: 'smart-session',
-      session: baseSession,
-      verifyExecutions: true,
-      enableData: {
-        userSignature: dummySig,
-        hashesAndChainIds: [
-          { chainId: BigInt(base.id), sessionDigest: zeroHash },
-        ],
-        sessionToEnableIndex: 0,
-      },
-    }
-    const result = packSignature(signers, dummySig)
-    expect(slice(result, 0, 1)).toBe('0x01')
-  })
-
-  test('verifyExecutions: true + enableData → compressed payload decodes to the ABI data', () => {
-    const enableData = {
+test('enable-and-use compresses the complete ABI payload after the mode byte', () => {
+  const input = {
+    permissionId: getPermissionId(baseSession),
+    signature: dummySig,
+    enableData: {
       userSignature: dummySig,
       hashesAndChainIds: [
         { chainId: BigInt(base.id), sessionDigest: zeroHash },
       ],
       sessionToEnableIndex: 0,
-    }
-    const signers: ResolvedSessionSignerSet = {
-      kind: 'smart-session',
-      session: baseSession,
-      verifyExecutions: true,
-      enableData,
-    }
-    const result = packSignature(signers, dummySig)
-    const expectedPayload = encodeSmartSessionEnablePayload({
-      permissionId: getPermissionId(baseSession),
-      signature: dummySig,
-      enableData: {
-        ...enableData,
-        session: getSessionData(baseSession),
-      },
-    })
-
-    expect(fastLzDecompress(slice(result, 1))).toBe(expectedPayload)
+      session: getSessionData(baseSession),
+    },
+  }
+  const result = encodeSmartSessionContribution({
+    ...input,
+    mode: 'enable-and-use',
   })
-
-  test('verifyExecutions: true, no enableData → MODE_USE (0x00) prefix', () => {
-    const signers: ResolvedSessionSignerSet = {
-      kind: 'smart-session',
-      session: baseSession,
-      verifyExecutions: true,
-    }
-    const result = packSignature(signers, dummySig)
-    expect(slice(result, 0, 1)).toBe('0x00')
-  })
-
-  test('different owners produce different packed bytes', () => {
-    const sessionB = toSession({
-      chain: base,
-      owners: { type: 'ecdsa', accounts: [accountB] },
-    })
-    const signersA: ResolvedSessionSignerSet = {
-      kind: 'smart-session',
-      session: baseSession,
-      verifyExecutions: false,
-    }
-    const signersB: ResolvedSessionSignerSet = {
-      kind: 'smart-session',
-      session: sessionB,
-      verifyExecutions: false,
-    }
-    expect(packSignature(signersA, dummySig)).not.toBe(
-      packSignature(signersB, dummySig),
-    )
-  })
+  expect(slice(result, 0, 1)).toBe('0x01')
+  expect(fastLzDecompress(slice(result, 1))).toBe(
+    encodeSmartSessionEnablePayload(input),
+  )
 })

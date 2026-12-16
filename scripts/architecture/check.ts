@@ -36,24 +36,12 @@ const publishedBarrels = new Set([
   'src/solana/index.ts',
 ])
 
-const workflowLayers = new Set(['execution', 'intents', 'user-operations'])
+const workflowLayers = new Set(['execution', 'user-operations'])
 const orchestratorV2Paths = [
   'src/execution/',
   'src/clients/orchestrator-v2/',
   'src/clients/http/',
 ]
-const orchestratorV1Paths = [
-  'src/clients/orchestrator/',
-  'src/transactions/intents/',
-]
-// Config modules allowed a type-only edge to the orchestrator public types: the
-// public config surface plus the input/resolved mirrors that carry the same
-// values through resolution.
-const configOrchestratorTypeConsumers = new Set([
-  'src/config/account.ts',
-  'src/config/input.ts',
-  'src/config/resolved.ts',
-])
 const concreteClientFiles = new Set([
   'auth.ts',
   'client.ts',
@@ -62,6 +50,7 @@ const concreteClientFiles = new Set([
   'fetch.ts',
   'mappers.ts',
   'providers.ts',
+  'reader.ts',
   'transport.ts',
   'wire.gen.ts',
 ])
@@ -205,7 +194,7 @@ function edgeViolation(
 
   if (
     orchestratorV2Paths.some((path) => edge.from.startsWith(path)) &&
-    orchestratorV1Paths.some((path) => edge.to.startsWith(path))
+    edge.to.startsWith('src/clients/orchestrator/')
   ) {
     return fail(
       'orchestrator-v2-isolation',
@@ -283,7 +272,6 @@ function edgeViolation(
       'clients',
       'config',
       'execution',
-      'intents',
       'modules',
       'signing',
       'user-operations',
@@ -295,7 +283,6 @@ function edgeViolation(
       'clients',
       'config',
       'execution',
-      'intents',
       'modules',
       'signing',
       'user-operations',
@@ -305,7 +292,6 @@ function edgeViolation(
       'api',
       'clients',
       'execution',
-      'intents',
       'signing',
       'user-operations',
     ]),
@@ -314,7 +300,6 @@ function edgeViolation(
       'api',
       'config',
       'execution',
-      'intents',
       'signing',
       'user-operations',
     ]),
@@ -323,45 +308,24 @@ function edgeViolation(
       'clients',
       'config',
       'execution',
-      'intents',
       'signing',
       'user-operations',
     ]),
-    signing: new Set([
-      'api',
-      'config',
-      'execution',
-      'intents',
-      'user-operations',
-    ]),
-    execution: new Set(['api', 'config', 'intents', 'user-operations']),
-    intents: new Set(['api', 'config', 'execution', 'user-operations']),
-    'user-operations': new Set(['api', 'config', 'execution', 'intents']),
-    actions: new Set(['execution', 'intents', 'signing', 'user-operations']),
-    clients: new Set(['api', 'execution', 'intents', 'user-operations']),
+    signing: new Set(['api', 'config', 'execution', 'user-operations']),
+    execution: new Set(['api', 'config', 'user-operations']),
+    'user-operations': new Set(['api', 'config', 'execution']),
+    actions: new Set(['execution', 'signing', 'user-operations']),
+    clients: new Set(['api', 'execution', 'user-operations']),
   }
 
-  // The published `PreparedTransactionData`/`PreparedUserOperationData` expose
-  // the original public `Transaction`/`UserOperationTransaction` input, which
-  // lives in `config/account.ts` and references `RhinestoneAccountConfig`. That
-  // forces a type-only edge from the workflow types to config; it cannot be
-  // removed without changing the public surface. Permit exactly that edge (the
-  // same shape as the `actions/deploy.ts -> api/account.ts` type-only allowance).
+  // Public workflow inputs share config types; session policies use swap filters.
   const publicInputTypeEdge =
     (edge.typeOnly &&
       edge.to === 'src/config/account.ts' &&
       (edge.from === 'src/execution/types.ts' ||
-        edge.from === 'src/transactions/intents/types.ts' ||
         edge.from === 'src/transactions/user-operations/types.ts')) ||
-    // The public `Transaction` options (`appFees`, `settlementLayers`,
-    // `auxiliaryFunds`) and the JWT auth `getIntentExtensionToken` parameter
-    // (`SerializedIntentInput`) are typed with orchestrator public types, so the
-    // config surface — the public config and the input/resolved mirrors that
-    // carry the same values — has a type-only dependency on the orchestrator
-    // public-type module that cannot be removed without either changing the
-    // public surface or widening internal types back to `unknown`.
     (edge.typeOnly &&
-      configOrchestratorTypeConsumers.has(edge.from) &&
+      edge.from === 'src/config/account.ts' &&
       edge.to === 'src/clients/orchestrator/public.ts')
 
   if (forbiddenByLayer[fromLayer]?.has(toLayer) && !publicInputTypeEdge) {

@@ -400,13 +400,9 @@ describe('resolveSessionData — one-time-use session', () => {
       oneTimeUse: { id: 42n },
       policyAddresses: { oneTimeUseId: POLICY },
     })
-    // Populated so claimPolicyData() can build the permit2 settlement calldata
-    // that the erc1271-resident Permit2ClaimPolicy reads.
     expect(session.claimPolicies).toHaveLength(1)
-    // Drives prepareIntentSessions: the burn it injects and the verify-execution mode.
     expect(session.oneTimeUse).toEqual({ id: 42n, policy: POLICY })
-    // ...but the on-chain claim (lockTag) surface stays empty — the policy is
-    // enforced via the erc1271 list, so getSessionData must not re-encode it.
+    // Only the ERC-1271 list enforces the policy.
     expect(getSessionData(session).claimPolicies).toHaveLength(0)
     expect(
       getSessionData(session).erc7739Policies.erc1271Policies.length,

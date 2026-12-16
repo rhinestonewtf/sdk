@@ -1620,12 +1620,7 @@ export function toSession(
   return {
     chain: definition.chain,
     owners: definition.owners,
-    // Drives `verifyExecutions`, which selects the signature mode: false lets an
-    // already-enabled session sign in pure ERC-1271 mode, and that mode never
-    // reaches the emissary's `verifyExecution` — so the action policies are
-    // never consulted. `swap` compiles to actions, so it MUST count here, or a
-    // swap-only session would silently stop being action-checked the moment it
-    // is enabled.
+    // Swap policies also make a session ineligible for sudo execution.
     hasExplicitPermissions: Boolean(
       definition.permissions?.length ||
         definition.actions?.length ||
@@ -1642,8 +1637,6 @@ export function toSession(
     salt: data.salt,
     erc7739Policies: data.erc7739Policies,
     actions: data.actions,
-    // Kept for both routes: the Permit2 settlement signature builds their calldata
-    // from here (see claimPolicyData); they are enforced from the 1271 list.
     claimPolicies: expandedClaims,
     ...(definition.swap ? { swap: definition.swap } : {}),
     ...(intentLayers.length ? { settlementLayers: intentLayers } : {}),

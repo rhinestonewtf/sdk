@@ -475,15 +475,15 @@ export function createAccountFacade<C extends RhinestoneAccountConfig>(
   ) => composition.createAccount(ctx).workflows
   const execution = createAccountExecution({
     prepare: (input) => {
-      const ctx = context('prepare-intent')
+      const ctx = context('prepare-execution')
       return workflowsFor(ctx).prepareExecution(ctx, input)
     },
     sign: (prepared) => {
-      const ctx = context('sign-intent')
+      const ctx = context('sign-execution')
       return workflowsFor(ctx).signExecution(ctx, prepared)
     },
     submit: (signed, replace) => {
-      const ctx = context('submit-intent')
+      const ctx = context('submit-execution')
       return workflowsFor(ctx).submitExecution(ctx, signed, replace)
     },
     wait: (submitted, timeout) => {
@@ -546,7 +546,7 @@ export function createAccountFacade<C extends RhinestoneAccountConfig>(
         message,
         chain: toEvmChainReference(chain.id),
         ...(signers
-          ? { signers: adaptSignerSelection(ctx.account, signers) }
+          ? { signers: adaptSignerSelection(ctx.account, signers, chain.id) }
           : {}),
       })
       return result.signature
@@ -557,7 +557,7 @@ export function createAccountFacade<C extends RhinestoneAccountConfig>(
         typedData: parameters as unknown as TypedDataDefinition,
         chain: toEvmChainReference(chain.id),
         ...(signers
-          ? { signers: adaptSignerSelection(ctx.account, signers) }
+          ? { signers: adaptSignerSelection(ctx.account, signers, chain.id) }
           : {}),
       })
       return result.signature
@@ -658,7 +658,7 @@ export function createAccountFacade<C extends RhinestoneAccountConfig>(
       result: UserOperationResult | SubmittedExecution,
       options?: WaitForExecutionOptions,
     ): Promise<UserOperationReceipt | ExecutionReceipt> => {
-      if (!('type' in result)) {
+      if (!isUserOperationResult(result)) {
         return execution.waitForExecution(result, options)
       }
       const ctx = context('wait-for-execution')
@@ -764,14 +764,9 @@ export interface SolanaSource {
 }
 
 /**
- * The pairing whose state account (`by: 'swig'`) or wallet (`by: 'wallet'`)
- * is the configured `swig`, among the Swigs paired, under either environment's
- * namespace, with the account's EVM address, the managed account's address in
- * the other environment and an ECDSA owner's address; `undefined` when none
- * matches. Only an address both environments share, such as an EOA's, pairs
- * usefully under both namespaces.
+ * Check both namespaces because an EOA's address is shared across environments.
  */
-function findPairedSwig(source: SolanaSource, by: 'swig' | 'wallet') {
+function findPairedWallet(source: SolanaSource) {
   const evmAddresses = [
     source.evmRecipient,
     source.evmAddressInOtherEnvironment,
@@ -783,7 +778,7 @@ function findPairedSwig(source: SolanaSource, by: 'swig' | 'wallet') {
       MANAGED_SWIG_NAMESPACES,
     )) {
       const paired = locateSwig(asSwigNamespace(namespace), evmAddress)
-      if (paired[by] === source.swigAddress) {
+      if (paired.wallet === source.swigAddress) {
         return { evmAddress, environment, swig: paired.swig }
       }
     }
@@ -833,7 +828,7 @@ export function solanaRootAuthority(
 
 function createSolanaOrigin(source: SolanaSource) {
   // A wallet's wallet belongs to no Swig: funds sent to it are lost.
-  const pairedWallet = findPairedSwig(source, 'wallet')
+  const pairedWallet = findPairedWallet(source)
   if (pairedWallet) {
     throw new InvalidAccountConfigError(
       `\`solana.swig\` is the wallet of the Swig paired with ${pairedWallet.evmAddress} in ${pairedWallet.environment}: configure its state account, ${pairedWallet.swig}, instead.`,
@@ -861,23 +856,24 @@ export function createSolanaAccountFacade<C extends RhinestoneAccountConfig>(
   }
 }
 
+function isUserOperationResult(
+  result: SubmittedExecution | UserOperationResult,
+): result is UserOperationResult {
+  return 'type' in result && result.type === 'userop'
+}
+
 function userOperationSignerSelection(
   context: AccountInvocationContext<Compat>,
   transaction: UserOperationTransaction,
 ): OwnerSignerSelection | undefined {
   if (!transaction.signers) return undefined
-  if (transaction.signers?.type === 'session') {
+  if (transaction.signers.type === 'session') {
     throw new Error('No account found')
   }
-  const selection = adaptUserOperationSignerSelection(
-    context.account,
-    transaction.signers,
-  )
-  if (selection.kind !== 'owner') throw new Error('No account found')
-  return selection
+  return adaptUserOperationSignerSelection(context.account, transaction.signers)
 }
 
-function adaptCall(call: CallInput, chainId: number | undefined) {
+function adaptCall(call: CallInput, chainId: number) {
   if ('resolve' in call) {
     return {
       resolve: async (ctx: {
@@ -896,9 +892,6 @@ function adaptCall(call: CallInput, chainId: number | undefined) {
         )
       },
     }
-  }
-  if (chainId === undefined) {
-    throw new Error('Destination calls are not supported for non-EVM chains')
   }
   return normalizeCall(call, chainId)
 }

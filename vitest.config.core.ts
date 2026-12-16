@@ -20,6 +20,7 @@ const testGlobs = coreDirectories.map(
 )
 const boundaryTestGlobs = [
   'src/api/execution.test.ts',
+  'src/api/compose.test.ts',
   'src/api/project-mappers.test.ts',
   'src/actions/**/*.test.ts',
   'src/smart-sessions/**/*.test.ts',
@@ -50,8 +51,6 @@ export default defineConfig({
         'src/modules/validators/policies/claim/permit2.ts',
         'src/signing/context.ts',
         'src/signing/execute.ts',
-        'src/signing/intent-plans/authorizations.ts',
-        'src/signing/intent-plans/session.ts',
         'src/signing/signers/compatibility.ts',
         'src/signing/signers/ecdsa.ts',
         'src/signing/signers/registry.ts',

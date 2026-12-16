@@ -272,11 +272,9 @@ function locateSwig(
  * Mints a fresh, random Swig id and the addresses it derives, for an owner
  * that needs a Swig other than the one the SDK derives from its key.
  *
- * Persist `id` together with `swig`: configure the account with
- * `solana: { swig, owner }`, and pass the id to
- * `account.deploy('solana', solanaChain, { swigId: id })`
- * to create it. The id cannot be recovered from the addresses, so a lost id
- * leaves the Swig uncreatable; mint a new one instead.
+ * Persist `id` together with `swig`. Creating the Swig requires the ID,
+ * which cannot be recovered from its addresses. Configure an existing Swig
+ * with `solana: { swig, owner }`.
  *
  * @returns The 32-byte Swig `id` as hex, the Swig state account `swig`, and
  * the asset-holding `wallet` that receives funds.

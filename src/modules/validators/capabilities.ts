@@ -16,7 +16,6 @@ export function getValidatorCapabilities(
   module: ResolvedModule,
   accountProfile: string,
   purpose: ValidatorSigningPurpose,
-  supportsOriginReuse: boolean,
 ): ValidatorCapabilities {
   const nested = definition.kind === 'multi-factor'
   const legacyOwnable = [
@@ -44,13 +43,11 @@ export function getValidatorCapabilities(
       'user-operation',
       'session-enable',
     ],
-    signatureModes: ['owner'],
     signerTopology: nested
       ? 'nested-threshold'
       : definition.kind === 'quorum' || definition.owners.length > 1
         ? 'threshold'
         : 'single',
-    supportsOriginReuse,
     supportsEip712: !legacyOwnable,
     recoveryEncoding: validatorRecovery,
     contributionCodec: nested

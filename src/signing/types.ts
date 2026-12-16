@@ -18,25 +18,10 @@ export interface OwnerSignerSelection {
   readonly signerIds: readonly string[]
 }
 
-export type PlannedValidatorContributionCodec =
-  | ValidatorContributionCodec
-  | {
-      readonly kind: 'smart-session-state'
-      readonly factId: string
-      readonly whenEnabled: Extract<
-        ValidatorContributionCodec,
-        { readonly kind: 'smart-session' }
-      >
-      readonly whenDisabled: Extract<
-        ValidatorContributionCodec,
-        { readonly kind: 'smart-session' }
-      >
-    }
-
 export type SigningPlanKind =
   | 'account-message'
   | 'account-typed-data'
-  | 'intent-full'
+  | 'execution'
   | 'user-operation'
   | 'session-enable'
   | 'nexus-eip7702-init'
@@ -109,13 +94,7 @@ export type RawSignerResult =
       readonly authorization: SignedAuthorization
     }
 
-export type SigningArtifact =
-  | Hex
-  | SignedAuthorization
-  | {
-      readonly preClaimSig: Hex
-      readonly notarizedClaimSig: Hex
-    }
+export type SigningArtifact = Hex
 
 export type SigningPayloadMaterial =
   | {
@@ -152,25 +131,9 @@ export interface SigningCheckpointPort {
 export type SigningTaskRole =
   | 'owner'
   | 'factor'
-  | 'session-notarized'
-  | 'session-pre-claim'
-  | 'session-target'
+  | 'session-execution'
   | 'session-enable-owner'
   | 'authorization'
-
-export type SigningPayloadReference =
-  | { readonly source: 'plan-payload'; readonly payloadId: Hex }
-  | {
-      readonly source: 'prior-output'
-      readonly stageId: string
-      readonly outputId: string
-      readonly selection: 'whole' | 'pre-claim'
-    }
-  | {
-      readonly source: 'checkpoint-fact'
-      readonly checkpointId: string
-      readonly factId: string
-    }
 
 export interface SigningTaskTemplate {
   readonly id: string
@@ -178,7 +141,7 @@ export interface SigningTaskTemplate {
   readonly role: SigningTaskRole
   readonly chain?: EvmChainReference
   readonly invocationKind: SignerInvocation['kind']
-  readonly payload: SigningPayloadReference
+  readonly payload: { readonly source: 'plan-payload'; readonly payloadId: Hex }
   readonly when?: {
     readonly kind: 'delegation-required'
     readonly factId: string
@@ -196,10 +159,6 @@ export interface SigningTaskTemplate {
         readonly ownerId: string
         readonly publicKey: Hex
         readonly factorId?: string
-      }
-    | {
-        readonly kind: 'session'
-        readonly recoveryEncoding: 'ethereum' | 'validator-offset-4'
       }
     | { readonly kind: 'authorization' }
 }
@@ -220,13 +179,6 @@ export interface SigningBatch {
 export type SigningReadCheckpoint =
   | { readonly kind: 'none'; readonly id: string }
   | {
-      readonly kind: 'session-enabled'
-      readonly id: string
-      readonly chain: EvmChainReference
-      readonly account: Address
-      readonly permissionId: Hex
-    }
-  | {
       readonly kind: 'account-deployment'
       readonly id: string
       readonly chain: EvmChainReference
@@ -240,11 +192,6 @@ export type SigningReadCheckpoint =
     }
 
 export type SigningRuntimeFact =
-  | {
-      readonly kind: 'session-enabled'
-      readonly id: string
-      readonly enabled: boolean
-    }
   | {
       readonly kind: 'account-deployed'
       readonly id: string
@@ -274,11 +221,7 @@ export interface EffectiveSignerSelection {
 
 export type SignatureUsage =
   | 'erc1271'
-  | 'intent-origin'
-  | 'intent-destination'
-  | 'intent-pre-claim'
-  | 'intent-notarized-claim'
-  | 'intent-target'
+  | 'execution'
   | 'user-operation'
   | 'session-enable'
 
@@ -286,21 +229,12 @@ export interface ArtifactAssemblyPlan {
   readonly id: string
   readonly stageId: string
   readonly usage: SignatureUsage
-  readonly input:
-    | { readonly kind: 'task-results'; readonly taskIds: readonly string[] }
-    | {
-        readonly kind: 'reuse-artifact'
-        readonly stageId: string
-        readonly artifactId: string
-        readonly selection: 'whole' | 'pre-claim'
-      }
-    | {
-        readonly kind: 'session-claim-pair'
-        readonly preClaimArtifactId: string
-        readonly notarizedClaimArtifactId: string
-      }
+  readonly input: {
+    readonly kind: 'task-results'
+    readonly taskIds: readonly string[]
+  }
   readonly validatorCodec:
-    | PlannedValidatorContributionCodec
+    | ValidatorContributionCodec
     | { readonly kind: 'none' }
   readonly validatorFactors?: readonly {
     readonly id: string
@@ -330,11 +264,6 @@ export interface ArtifactAssemblyPlan {
 export interface SigningStagePlan {
   readonly id: string
   readonly checkpoint: SigningReadCheckpoint
-  readonly priorOutputs: readonly {
-    readonly stageId: string
-    readonly outputId: string
-    readonly selection: 'whole' | 'pre-claim'
-  }[]
   readonly taskTemplates: readonly SigningTaskTemplate[]
   readonly schedule: readonly SigningBatch[]
   readonly artifacts: readonly ArtifactAssemblyPlan[]
@@ -346,29 +275,6 @@ export interface SigningPlan {
   readonly payload: SigningPayloadIdentity
   readonly configuredTopology: ConfiguredValidatorTopology
   readonly effectiveSelection: EffectiveSignerSelection
-  readonly preparedIntent?: {
-    readonly signatureMode:
-      | 'default'
-      | 'session'
-      | 'session-with-execution-verification'
-    readonly artifacts: readonly {
-      readonly id: string
-      readonly usage: SignatureUsage
-      readonly payloadId: Hex
-      readonly cardinality: 'one' | 'per-origin'
-      readonly shape: 'hex' | 'session-claims'
-    }[]
-    /**
-     * Slots satisfied by an earlier slot's signature rather than their own
-     * ceremony. Recorded so the route can be checked, not so the count of
-     * authorisations can shrink.
-     */
-    readonly reuses?: readonly {
-      readonly artifactId: string
-      readonly sourceArtifactId: string
-      readonly selection: 'whole' | 'pre-claim'
-    }[]
-  }
   readonly stages: readonly SigningStagePlan[]
   readonly publicOutputs: readonly {
     readonly id: string

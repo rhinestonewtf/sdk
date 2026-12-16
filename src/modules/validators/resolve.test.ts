@@ -136,7 +136,6 @@ describe('validator resolution', () => {
       module,
       'nexus',
       'user-operation',
-      true,
     ).contributionCodec
     if (codec.kind !== 'weighted-quorum')
       throw new Error('missing quorum codec')
@@ -342,7 +341,6 @@ describe('validator resolution', () => {
         resolveValidator(definition),
         'nexus',
         'intent',
-        true,
       ),
     ).toThrow('weighted ECDSA owners')
     expect(() =>
@@ -351,7 +349,6 @@ describe('validator resolution', () => {
         resolveValidator(definition),
         'nexus',
         'intent',
-        true,
       ),
     ).toThrow('threshold weight is missing')
   })
@@ -507,12 +504,10 @@ describe('validator resolution', () => {
       module,
       'safe-current',
       'intent',
-      true,
     )
     expect(capabilities.signerTopology).toBe('nested-threshold')
     expect(capabilities.recoveryEncoding).toBe('ethereum')
     expect(capabilities.contributionCodec.kind).toBe('nested-threshold')
-    expect(capabilities.supportsOriginReuse).toBe(true)
 
     const threshold = validator({
       type: 'ecdsa',
@@ -528,7 +523,6 @@ describe('validator resolution', () => {
       legacy,
       'safe-v0',
       'user-operation',
-      false,
     )
     expect(legacyCapabilities.signerTopology).toBe('threshold')
     expect(legacyCapabilities.supportsEip712).toBe(false)
@@ -541,7 +535,6 @@ describe('validator resolution', () => {
         resolveValidator(single),
         'nexus',
         'erc1271',
-        true,
       ).signerTopology,
     ).toBe('single')
 
@@ -558,7 +551,6 @@ describe('validator resolution', () => {
         resolveValidator(passkeys),
         'nexus',
         'intent',
-        true,
       ).contributionCodec,
     ).toMatchObject({ kind: 'ordered-threshold' })
   })

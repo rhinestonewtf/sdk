@@ -474,12 +474,11 @@ export interface Session {
    *  so getSessionDetails refuses one already enabled unless told to reset
    *  it. Metadata only. */
   lifetimeBudget?: true
-  // A one-time-use session's id and policy, so every intent can
-  // carry the burn and run in verify-execution mode (see prepareIntentSessions).
+  /** The ID and policy for a single-use grant. */
   oneTimeUse?: {
     readonly id: bigint
     readonly policy: Address
-    /** Set when the SDK filled in the deployed address, so intents check it is on their chains. */
+    /** Set when the SDK supplied the deployed policy address. */
     readonly defaultPolicy?: true
   }
 }
@@ -519,14 +518,6 @@ export interface SessionDetails {
     typeof import('./authorization').types,
     'MultiChainSession'
   >
-}
-
-export interface ResolvedSessionSignerSet {
-  readonly kind: 'smart-session'
-  readonly session: Session
-  readonly enableData?: SessionEnableData
-  readonly verifyExecutions: boolean
-  readonly claimPolicyData?: Hex
 }
 
 export type RawFunctionConfig = NonNullable<Permission['functions'][string]>

@@ -64,7 +64,6 @@ function runtime(): AccountRuntime {
       supportsUserOperations: true,
       supportsEip7702Adoption: false,
       supportsSmartSessions: true,
-      supportsOriginSignatureReuse: true,
       signatureEnvelope: { kind: 'none' },
     },
     getIdentity: () => ({ definition: construction.account, address: sender }),

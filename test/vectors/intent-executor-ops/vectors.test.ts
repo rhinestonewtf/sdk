@@ -13,7 +13,6 @@ import { createStaticAccountRuntime } from '../../../src/config/account-runtime'
 import { resolveConfig } from '../../../src/config/resolve'
 import {
   createIntentId,
-  intentExecutorLegCall,
   prepareIntentExecutorOperation,
 } from '../../../src/execution/operation'
 import {
@@ -120,12 +119,7 @@ describe(`IntentExecutor operations match orchestrator v1 @ ${vectors.provenance
         {
           account: { forChain: async () => account },
           isModuleInstalled: async () => true,
-          signerInvoker: { invoke: async () => ({}) as never },
-          checkpoints: {
-            read: async (checkpoint) => [
-              { kind: 'session-enabled', id: checkpoint.id, enabled: false },
-            ],
-          },
+          isSessionEnabled: async () => false,
           clock: { now: () => nowMs },
           randomBytes: () => hexToBytes(randomBytes as Hex),
         },
@@ -136,14 +130,14 @@ describe(`IntentExecutor operations match orchestrator v1 @ ${vectors.provenance
           ...(vector.signatureMode === 5 ? { grant: unenabledSession } : {}),
         },
       )
-      expect(prepared.intentId).toBe(BigInt(intentId))
+      expect(prepared.operation.nonce).toBe(BigInt(intentId))
       expect(prepared.operation.account).toBe(eoa.address)
       expect(prepared.typedData.primaryType).toBe(vector.primaryType)
-      expect(hashTypedData(prepared.typedData)).toBe(vector.digest)
-      expect(intentExecutorLegCall(prepared, signature)).toEqual({
-        to: getAddress(vector.to),
-        data: vector.data,
-      })
+      expect(prepared.digest).toBe(vector.digest)
+      expect(prepared.operation.intentExecutor).toBe(getAddress(vector.to))
+      expect(encodeIntentExecutorCall(prepared.operation, signature)).toBe(
+        vector.data,
+      )
     },
   )
 })

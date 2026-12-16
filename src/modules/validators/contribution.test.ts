@@ -430,6 +430,19 @@ describe('validator contribution codecs', () => {
   })
 
   test('dispatches atomic, nested, and session codecs explicitly', () => {
+    const signerCodec = {
+      kind: 'ordered-threshold',
+      validator,
+      ownerOrder: ['a'],
+      threshold: 1,
+      recoveryEncoding: 'ethereum',
+    } as const
+    const signer = {
+      kind: 'ecdsa',
+      ownerId: 'a',
+      signature: raw('11'),
+      encoding: 'raw-signer',
+    } as const
     expect(
       encodeValidatorContribution(
         {
@@ -449,17 +462,6 @@ describe('validator contribution codecs', () => {
         ],
       ),
     ).toBe(raw('11', '1b'))
-    expect(
-      encodeValidatorContribution(
-        {
-          kind: 'smart-session',
-          validator,
-          mode: 'pre-claim',
-          permissionId: `0x${'99'.repeat(32)}` as Hex,
-        },
-        [{ kind: 'session', signature: raw('11') }],
-      ),
-    ).toContain(raw('11').slice(2))
     expect(() =>
       encodeValidatorContribution(
         {
@@ -523,7 +525,15 @@ describe('validator contribution codecs', () => {
           threshold: 1,
           recoveryEncoding: 'ethereum',
         },
-        [{ kind: 'session', signature: raw('11') }],
+        [
+          {
+            kind: 'factor',
+            factorId: 'a',
+            publicId: 0,
+            validator: validator.address,
+            contribution: '0x',
+          },
+        ],
       ),
     ).toThrow('incompatible')
     expect(() =>
@@ -534,26 +544,15 @@ describe('validator contribution codecs', () => {
           factorOrder: ['a'],
           threshold: 1,
         },
-        [{ kind: 'session', signature: raw('11') }],
+        [signer],
       ),
     ).toThrow('non-factor')
-    expect(() =>
-      encodeValidatorContribution(
-        {
-          kind: 'smart-session',
-          validator,
-          mode: 'pre-claim',
-          permissionId: `0x${'99'.repeat(32)}`,
-        },
-        [],
-      ),
-    ).toThrow('signer result is missing')
     expect(
       encodeValidatorContribution(
         {
           kind: 'smart-session',
           validator,
-          mode: 'pre-claim',
+          mode: 'use',
           permissionId: `0x${'99'.repeat(32)}`,
           signerCodec: {
             kind: 'ordered-threshold',
@@ -584,13 +583,20 @@ describe('validator contribution codecs', () => {
         {
           kind: 'smart-session',
           validator,
-          mode: 'notarized',
+          mode: 'erc1271',
           permissionId: `0x${'99'.repeat(32)}`,
-          claimPolicyData: '0x1234',
+          signerCodec,
         },
-        [{ kind: 'session', signature: raw('11') }],
+        [signer],
       ),
-    ).toContain('1234')
+    ).toBe(
+      concat([
+        '0x00',
+        `0x${'99'.repeat(32)}`,
+        toHex(129n, { size: 32 }),
+        raw('11', '1b'),
+      ]),
+    )
     const enableData = {
       userSignature: raw('22'),
       hashesAndChainIds: [
@@ -617,8 +623,9 @@ describe('validator contribution codecs', () => {
           mode: 'enable-and-use',
           permissionId: `0x${'99'.repeat(32)}`,
           enableData,
+          signerCodec,
         },
-        [{ kind: 'session', signature: raw('11') }],
+        [signer],
       ),
     ).toMatch(/^0x01/)
     expect(() =>
@@ -628,8 +635,9 @@ describe('validator contribution codecs', () => {
           validator,
           mode: 'enable-and-use',
           permissionId: `0x${'99'.repeat(32)}`,
+          signerCodec,
         },
-        [{ kind: 'session', signature: raw('11') }],
+        [signer],
       ),
     ).toThrow('enable data')
   })

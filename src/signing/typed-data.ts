@@ -5,17 +5,12 @@ import {
 } from '../accounts/adapters/startale'
 import { EoaSigningNotSupportedError } from '../accounts/error'
 import type { EvmChainReference } from '../chains/types'
+import { assembleAccountSignature } from './assemble'
 import type { SigningContext } from './context'
-import { encodePlannedValidatorContribution } from './contribution'
-import { runSigningStep } from './error'
-import { executeSigningPlan, type SigningStageAssemblyInput } from './execute'
+import { executeSigningPlan } from './execute'
 import { resolveAccountValidatorSignableHash } from './hash'
 import { createSingleStageSigningPlan } from './plan'
-import { wrapErc6492Signature } from './protocols/erc6492'
-import {
-  hashErc7739TypedData,
-  wrapErc7739TypedDataSignature,
-} from './protocols/erc7739'
+import { hashErc7739TypedData } from './protocols/erc7739'
 import type {
   ArtifactAssemblyPlan,
   ConfiguredValidatorTopology,
@@ -69,12 +64,6 @@ export function resolveAccountTypedDataSigning(input: {
    * the EIP-712 hash of `typedData`.
    */
   readonly validationHash?: Hex
-  /**
-   * Set when one signature over this payload has to validate on more than one
-   * chain (a `MultiChainOps` set whose leaves span chains). `chain` is then
-   * only the leg being resolved, not the reach of the signature.
-   */
-  readonly spansMultipleChains?: boolean
 }): AccountTypedDataSigningRoute {
   const payload = input.validationHash ?? hashTypedData(input.typedData)
   const accountKind = input.context.account.definition.kind
@@ -84,25 +73,6 @@ export function resolveAccountTypedDataSigning(input: {
       K1_DEFAULT_VALIDATOR_ADDRESS.toLowerCase()
   const requiresRawHash =
     accountKind === 'kernel' || input.context.validator.kind === 'quorum'
-  // A quorum validator hashes the chain id into what the signer signs, and
-  // Startale's K1 route puts it in the ERC-7739 verifier domain. Either one
-  // yields a signature that validates on `input.chain` and nowhere else, so a
-  // payload whose legs are spread across chains must be refused here — while
-  // the caller is still preparing, not after the user has approved a bundle
-  // whose later legs cannot execute. Same-chain legs are unaffected, and
-  // Kernel's wrapping is address-only, so it stays fine either way.
-  if (
-    input.spansMultipleChains &&
-    (input.context.validator.kind === 'quorum' || startaleK1)
-  ) {
-    throw new Error(
-      `Cannot sign a multi-chain intent payload with ${
-        input.context.validator.kind === 'quorum'
-          ? 'a quorum validator'
-          : "Startale's K1 validator"
-      }: it binds the chain id into the signed hash, so the signature would validate only on chain ${input.chain.id} and fail on the intent's legs on other chains`,
-    )
-  }
   const messagePayload = requiresRawHash
     ? resolveAccountValidatorSignableHash({
         hash: payload,
@@ -184,74 +154,8 @@ export async function signAccountTypedData(input: {
     },
     checkpoints: input.checkpoints,
     signerInvoker: input.context.signerInvoker,
-    assembleStage: (stage) => assembleTypedDataStage(stage, input.context),
+    assembleStage: (stage) => assembleAccountSignature(stage, input.context),
   })
-  const signature = transcript.stages[0].outputs['typed-data-signature'] as Hex
+  const signature = transcript.stages[0].outputs['typed-data-signature']
   return { signature, transcript }
-}
-
-export function assembleTypedDataStage(
-  input: SigningStageAssemblyInput,
-  context: SigningContext,
-): Readonly<Record<string, Hex>> {
-  const artifact = input.stagePlan.artifacts[0]
-  if (!artifact) throw new Error('Typed-data plan has no artifact')
-  const step = <Result>(
-    failureStage: Parameters<typeof runSigningStep<Result>>[0]['failureStage'],
-    operation: () => Result,
-  ) =>
-    runSigningStep({
-      plan: input.plan,
-      failureStage,
-      stageId: input.stage.stageId,
-      artifactId: artifact.id,
-      usage: artifact.usage,
-      operation,
-    })
-  let contribution = step('validator-encode', () =>
-    encodePlannedValidatorContribution({
-      artifact,
-      stage: input.stage,
-      results: input.results,
-    }),
-  )
-  const erc7739 = artifact.erc7739
-  if (erc7739.kind !== 'none') {
-    contribution = step('protocol-operation', () =>
-      wrapErc7739TypedDataSignature({
-        typedData: erc7739.typedData,
-        signature: contribution,
-      }),
-    )
-  }
-  const accountSignature =
-    artifact.accountEnvelope.kind === 'none'
-      ? contribution
-      : step('account-envelope', () =>
-          context.accountAdapter.encodeSignatureEnvelope({
-            account: context.account,
-            envelope: artifact.accountEnvelope,
-            validatorContribution: contribution,
-            purpose: 'erc1271',
-          }),
-        )
-  const erc6492 = artifact.erc6492
-  if (erc6492.kind === 'none') {
-    return { [artifact.id]: accountSignature }
-  }
-  const deployed = input.stage.facts.find(
-    (fact) => fact.kind === 'account-deployed',
-  )
-  return {
-    [artifact.id]:
-      deployed?.kind === 'account-deployed' && deployed.deployed
-        ? accountSignature
-        : step('protocol-operation', () =>
-            wrapErc6492Signature({
-              factory: erc6492.factory,
-              factoryData: erc6492.factoryData,
-              signature: accountSignature,
-            }),
-          ),
-  }
 }

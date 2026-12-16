@@ -1,11 +1,3 @@
-// The HyperCore surface of a transaction: what you want done on Hyperliquid,
-// stated as data rather than built by hand.
-//
-// `openPerp` and `closePerp` are DECLARATIVE — `prepareTransaction` resolves
-// them into a concrete action before it quotes, because that is when the action
-// has to exist: the agent authorising it is derived from its bytes, and the
-// signature covers a registration carrying that agent's address.
-
 import type { Hex } from 'viem'
 import type { HyperCoreAction } from '../clients/orchestrator/public'
 

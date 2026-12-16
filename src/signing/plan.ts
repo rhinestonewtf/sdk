@@ -6,7 +6,6 @@ import type {
   EffectiveSignerSelection,
   MaterializedSigningStage,
   PayloadSigningTask,
-  SigningArtifact,
   SigningPayloadIdentity,
   SigningPayloadMaterial,
   SigningPayloadRegistry,
@@ -23,51 +22,13 @@ export function validateSigningPlan(plan: SigningPlan): void {
   const stageIds = new Set<string>()
   const taskIds = new Set<string>()
   const artifactIds = new Set<string>()
-  const artifactStages = new Map<string, string>()
   for (const stage of plan.stages) {
     assertUnique(stageIds, stage.id, `Duplicate signing stage ${stage.id}`)
-    const declaredPriorOutputs = new Set<string>()
-    for (const prior of stage.priorOutputs) {
-      const key = priorOutputKey(prior)
-      assertUnique(
-        declaredPriorOutputs,
-        key,
-        `Duplicate prior output ${prior.stageId}:${prior.outputId}`,
-      )
-      if (artifactStages.get(prior.outputId) !== prior.stageId) {
-        fail(
-          plan,
-          `Prior output ${prior.stageId}:${prior.outputId} is unavailable`,
-          stage.id,
-        )
-      }
-    }
     const scheduled = new Set<string>()
     const stageTasks = new Set<string>()
     for (const task of stage.taskTemplates) {
       assertUnique(taskIds, task.id, `Duplicate signing task ${task.id}`)
       stageTasks.add(task.id)
-      if (
-        task.payload.source === 'prior-output' &&
-        !declaredPriorOutputs.has(priorOutputKey(task.payload))
-      ) {
-        fail(
-          plan,
-          `Signing task ${task.id} uses an undeclared prior output`,
-          stage.id,
-        )
-      }
-      if (
-        task.payload.source === 'checkpoint-fact' &&
-        (stage.checkpoint.kind === 'none' ||
-          task.payload.checkpointId !== stage.checkpoint.id)
-      ) {
-        fail(
-          plan,
-          `Signing task ${task.id} uses an undeclared checkpoint`,
-          stage.id,
-        )
-      }
       if (
         task.when &&
         (stage.checkpoint.kind !== 'delegation-code' ||
@@ -104,95 +65,17 @@ export function validateSigningPlan(plan: SigningPlan): void {
         artifact.id,
         `Duplicate signing artifact ${artifact.id}`,
       )
-      artifactStages.set(artifact.id, stage.id)
-      switch (artifact.input.kind) {
-        case 'task-results':
-          for (const taskId of artifact.input.taskIds) {
-            if (!stageTasks.has(taskId)) {
-              fail(
-                plan,
-                `Artifact ${artifact.id} references a task outside its stage`,
-                stage.id,
-                artifact.id,
-              )
-            }
-          }
-          break
-        case 'reuse-artifact': {
-          const reference = {
-            stageId: artifact.input.stageId,
-            outputId: artifact.input.artifactId,
-            selection: artifact.input.selection,
-          }
-          if (!declaredPriorOutputs.has(priorOutputKey(reference))) {
-            fail(
-              plan,
-              `Artifact ${artifact.id} uses an undeclared prior output`,
-              stage.id,
-              artifact.id,
-            )
-          }
-          break
+      for (const taskId of artifact.input.taskIds) {
+        if (!stageTasks.has(taskId)) {
+          fail(
+            plan,
+            `Artifact ${artifact.id} references a task outside its stage`,
+            stage.id,
+            artifact.id,
+          )
         }
-        case 'session-claim-pair':
-          for (const componentId of [
-            artifact.input.preClaimArtifactId,
-            artifact.input.notarizedClaimArtifactId,
-          ]) {
-            if (
-              componentId === artifact.id ||
-              artifactStages.get(componentId) !== stage.id
-            ) {
-              fail(
-                plan,
-                `Session claim pair ${artifact.id} references an unavailable component`,
-                stage.id,
-                artifact.id,
-              )
-            }
-          }
-          break
       }
       if (
-        artifact.validatorCodec.kind === 'smart-session-state' &&
-        (stage.checkpoint.kind !== 'session-enabled' ||
-          stage.checkpoint.id !== artifact.validatorCodec.factId)
-      ) {
-        fail(
-          plan,
-          `Artifact ${artifact.id} uses an undeclared session-state fact`,
-          stage.id,
-          artifact.id,
-        )
-      }
-      if (artifact.validatorCodec.kind === 'smart-session-state') {
-        const { whenEnabled, whenDisabled } = artifact.validatorCodec
-        if (
-          whenEnabled.validator.address.toLowerCase() !==
-            whenDisabled.validator.address.toLowerCase() ||
-          whenEnabled.permissionId.toLowerCase() !==
-            whenDisabled.permissionId.toLowerCase()
-        ) {
-          fail(
-            plan,
-            `Artifact ${artifact.id} changes Smart Session identity by state`,
-            stage.id,
-            artifact.id,
-          )
-        }
-        if (
-          whenEnabled.mode === 'enable-and-use' ||
-          whenDisabled.mode !== 'enable-and-use' ||
-          !whenDisabled.enableData
-        ) {
-          fail(
-            plan,
-            `Artifact ${artifact.id} has an invalid Smart Session state route`,
-            stage.id,
-            artifact.id,
-          )
-        }
-      } else if (
         artifact.validatorCodec.kind === 'smart-session' &&
         artifact.validatorCodec.mode === 'enable-and-use' &&
         !artifact.validatorCodec.enableData
@@ -246,20 +129,11 @@ export function validateSigningPlan(plan: SigningPlan): void {
   }
 }
 
-function priorOutputKey(input: {
-  readonly stageId: string
-  readonly outputId: string
-  readonly selection: 'whole' | 'pre-claim'
-}): string {
-  return `${input.stageId}:${input.outputId}:${input.selection}`
-}
-
 export function materializeSigningStage(input: {
   readonly plan: SigningPlan
   readonly stage: SigningStagePlan
   readonly payloads: SigningPayloadRegistry
   readonly facts: readonly SigningRuntimeFact[]
-  readonly priorOutputs: Readonly<Record<string, SigningArtifact>>
 }): MaterializedSigningStage {
   return {
     stageId: input.stage.id,
@@ -283,6 +157,7 @@ export function materializeSigningStage(input: {
 
 export function createSingleStageSigningPlan(input: {
   readonly kind: SigningPlanKind
+  readonly execution?: 'serial' | 'parallel'
   readonly payload: SigningPayloadIdentity
   readonly configuredTopology: ConfiguredValidatorTopology
   readonly effectiveSelection: EffectiveSignerSelection
@@ -312,7 +187,6 @@ export function createSingleStageSigningPlan(input: {
           kind: 'none',
           id: `${input.stageId}-no-read`,
         },
-        priorOutputs: [],
         taskTemplates,
         schedule:
           taskTemplates.length === 0
@@ -320,7 +194,7 @@ export function createSingleStageSigningPlan(input: {
             : [
                 {
                   id: `${input.stageId}-signers`,
-                  execution: 'parallel',
+                  execution: input.execution ?? 'parallel',
                   taskIds: taskTemplates.map(({ id }) => id),
                 },
               ],
@@ -534,33 +408,10 @@ function resolvePayloadMaterial(
   input: Parameters<typeof materializeSigningStage>[0],
 ): SigningPayloadMaterial {
   const reference = template.payload
-  if (reference.source === 'plan-payload') {
-    const material = input.payloads[reference.payloadId]
-    if (!material)
-      throw new Error(`No payload material for ${reference.payloadId}`)
-    return material
-  }
-  if (reference.source === 'prior-output') {
-    const artifact =
-      input.priorOutputs[`${reference.stageId}:${reference.outputId}`]
-    const selected =
-      reference.selection === 'pre-claim' &&
-      typeof artifact === 'object' &&
-      'preClaimSig' in artifact
-        ? artifact.preClaimSig
-        : artifact
-    if (typeof selected !== 'string') {
-      throw new Error(
-        `Prior output ${reference.outputId} is not signable bytes`,
-      )
-    }
-    return { kind: 'message', message: { raw: selected } }
-  }
-  const fact = input.facts.find(({ id }) => id === reference.factId)
-  if (fact?.kind !== 'delegation-code' || !fact.code) {
-    throw new Error(`Checkpoint fact ${reference.factId} is not signable bytes`)
-  }
-  return { kind: 'message', message: { raw: fact.code } }
+  const material = input.payloads[reference.payloadId]
+  if (!material)
+    throw new Error(`No payload material for ${reference.payloadId}`)
+  return material
 }
 
 function requireMaterial<Kind extends SigningPayloadMaterial['kind']>(

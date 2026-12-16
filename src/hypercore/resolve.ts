@@ -1,11 +1,3 @@
-// Turns the declarative `hyperCore` on a transaction into the concrete action
-// the orchestrator quotes against.
-//
-// This runs inside `prepareTransaction`, before the quote, because that is the
-// last moment it can: the agent authorising the action is derived from the
-// action's own bytes, and the quote's `signData` carries a registration for that
-// agent. Nothing about the action — the price included — can be chosen after.
-
 import type { Address } from 'viem'
 import type { HyperCoreAction } from '../clients/orchestrator/public'
 import { NoOpenPerpPositionError } from './errors'

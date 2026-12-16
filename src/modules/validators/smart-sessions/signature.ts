@@ -8,65 +8,28 @@ import {
   zeroHash,
 } from 'viem'
 import type { SmartSessionEnableContributionData } from '../smart-session-signature-types'
-import { getPermissionId, getSessionData } from './digest'
 import { fastLzCompress } from './fast-lz'
-import type { ResolvedSessionSignerSet } from './types'
 
 const SCOPE_MULTICHAIN = 0
 const RESET_PERIOD_ONE_WEEK = 6
 export const SMART_SESSION_MODE_USE = '0x00' as const
 export const SMART_SESSION_MODE_ENABLE = '0x01' as const
 
-export function encodeSmartSessionSignature(
-  signers: ResolvedSessionSignerSet,
-  validatorSignature: Hex,
-): Hex {
-  const permissionId = getPermissionId(signers.session)
-  if (!signers.verifyExecutions) {
-    return encodeSmartSessionContribution({
-      mode: 'notarized',
-      permissionId,
-      signature: validatorSignature,
-      ...(signers.claimPolicyData
-        ? { claimPolicyData: signers.claimPolicyData }
-        : {}),
-    })
-  }
-  if (!signers.enableData) {
-    return encodeSmartSessionContribution({
-      mode: 'use',
-      permissionId,
-      signature: validatorSignature,
-    })
-  }
-  return encodeSmartSessionContribution({
-    mode: 'enable-and-use',
-    permissionId,
-    signature: validatorSignature,
-    enableData: {
-      ...signers.enableData,
-      session: getSessionData(signers.session),
-    },
-  })
-}
-
 export function encodeSmartSessionContribution(input: {
-  readonly mode: 'use' | 'enable-and-use' | 'pre-claim' | 'notarized'
+  readonly mode: 'use' | 'enable-and-use' | 'erc1271'
   readonly permissionId: Hex
   readonly signature: Hex
-  readonly claimPolicyData?: Hex
   readonly enableData?: SmartSessionEnableContributionData
 }): Hex {
   if (input.mode !== 'enable-and-use') {
-    if (input.mode === 'notarized') {
+    if (input.mode === 'erc1271') {
       return encodePacked(
-        ['bytes1', 'bytes32', 'uint256', 'bytes', 'bytes'],
+        ['bytes1', 'bytes32', 'uint256', 'bytes'],
         [
           SMART_SESSION_MODE_USE,
           input.permissionId,
           BigInt(64 + size(input.signature)),
           input.signature,
-          input.claimPolicyData ?? '0x',
         ],
       )
     }

@@ -1403,16 +1403,14 @@ type SolanaOwner =
  * ECDSA owner must then be a viem local account (such as `privateKeyToAccount`),
  * which carries its public key. Another key as `owner` derives another Swig, so
  * name an existing Swig with `swig` to use it with another key;
- * `account.config.solana.swig` holds the derived one. The derived Swig is never
- * the one a managed EVM account pairs with, so it makes plain deliveries only,
- * without EVM destination calls.
- * A Swig that does not exist yet is created with `account.deploy('solana', solanaChain)`.
+ * `account.config.solana.swig` holds the derived one. Address derivation
+ * does not create or verify the Swig onchain.
  */
 interface SolanaManagedAccountConfig {
   owner: SolanaOwner
   /**
    * Swig state account of an existing Swig: one minted with
-   * `createSolanaSwigId()`, or, for EVM destination calls, the Swig derived
+   * `createSolanaSwigId()`, or the Swig derived
    * from the managed EVM account. Omit it to use the Swig derived from
    * `owner`. Its asset-holding wallet PDA is derived, so never pass a wallet,
    * such as the address `getAddress('solana')` returns.
@@ -1459,8 +1457,7 @@ interface RhinestoneSDKConfigBase {
   bundler?: BundlerConfig
   paymaster?: PaymasterConfig
   /**
-   * Where and how to reach Hyperliquid, for the reads that resolve a
-   * `hyperCore` transaction option and back `getPerpMarket` and friends.
+   * Where and how to reach Hyperliquid for market and position reads.
    * Defaults to Hyperliquid mainnet over the global `fetch`.
    */
   hyperliquid?: HyperliquidConfig
@@ -1470,8 +1467,8 @@ interface RhinestoneSDKConfigBase {
    */
   endpointUrl?: string
   /**
-   * @internal
-   * Optional intent executor address override for internal testing - do not use
+   * Use development contracts and the development orchestrator. Required
+   * for `submitExecution` while production submission is unavailable.
    */
   useDevContracts?: boolean
   /**

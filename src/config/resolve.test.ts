@@ -244,7 +244,7 @@ describe('SDK config resolution', () => {
     const second = materializeAccountInvocationContext(
       sdk,
       compatibility,
-      'deploy',
+      'is-deployed',
     )
 
     // Freshly materialized: a new context object per call, never reused.
@@ -263,7 +263,7 @@ describe('SDK config resolution', () => {
     expect(first.sdk.environment).toBe('production')
     compatibility.useDevContracts = true
     expect(
-      materializeAccountInvocationContext(sdk, compatibility, 'deploy').sdk
+      materializeAccountInvocationContext(sdk, compatibility, 'is-deployed').sdk
         .environment,
     ).toBe('development')
   })
@@ -750,10 +750,10 @@ describe('account invocation materialization', () => {
     const context = materializeAccountInvocationContext(
       sdk,
       compatibility,
-      'prepare-intent',
+      'prepare-execution',
     )
 
-    expect(context.method).toBe('prepare-intent')
+    expect(context.method).toBe('prepare-execution')
     expect(context.compatibilityConfig).toBe(compatibility)
     expect(context.sdk).toMatchObject({
       profile: 'current-v2',

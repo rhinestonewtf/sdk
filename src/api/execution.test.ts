@@ -469,28 +469,35 @@ test('permission metadata cannot turn scoped actions into a sudo grant', async (
   }
 })
 
-test('a grant with enable data signs the execution in enable-and-use mode', async () => {
-  const { account, responses } = await setup()
-  responses[permission] = disabled
-  const sign = vi.spyOn(sessionOwner, 'signMessage')
-  const prepared = await account.prepareExecution({
-    ...input,
-    grant: {
-      session,
-      enableData: {
-        userSignature: `0x${'22'.repeat(65)}`,
-        hashesAndChainIds: [],
-        sessionToEnableIndex: 0,
+test.each([
+  [disabled, '0x01'],
+  [enabled, '0x00'],
+] as const)(
+  'rechecks the grant at signing and uses mode %s → %s',
+  async (state, prefix) => {
+    const { account, responses } = await setup()
+    responses[permission] = disabled
+    const sign = vi.spyOn(sessionOwner, 'signMessage')
+    const prepared = await account.prepareExecution({
+      ...input,
+      grant: {
+        session,
+        enableData: {
+          userSignature: `0x${'22'.repeat(65)}`,
+          hashesAndChainIds: [],
+          sessionToEnableIndex: 0,
+        },
       },
-    },
-  })
-  const { mode, signature } = unpack(await account.signExecution(prepared))
-  expect(mode).toBe('0x0205')
-  expect(slice(signature, 0, 1)).toBe('0x01')
-  expect(sign).toHaveBeenCalledExactlyOnceWith({
-    message: { raw: prepared.digest },
-  })
-})
+    })
+    responses[permission] = state
+    const { mode, signature } = unpack(await account.signExecution(prepared))
+    expect(mode).toBe('0x0205')
+    expect(slice(signature, 0, 1)).toBe(prefix)
+    expect(sign).toHaveBeenCalledExactlyOnceWith({
+      message: { raw: prepared.digest },
+    })
+  },
+)
 
 describe('submission and onchain tracking', () => {
   async function tracked(
@@ -836,6 +843,9 @@ describe('submission and onchain tracking', () => {
     )
     await expect(
       account.waitForExecution({ ...submitted } as never),
+    ).rejects.toBeInstanceOf(UnsupportedAccountCapabilityError)
+    await expect(
+      account.waitForExecution({ type: 'intent', intentId: '1' } as never),
     ).rejects.toBeInstanceOf(UnsupportedAccountCapabilityError)
     expect(Object.isFrozen(submitted)).toBe(true)
   })
