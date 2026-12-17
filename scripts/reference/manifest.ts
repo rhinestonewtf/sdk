@@ -4,10 +4,6 @@
 // docs.json navigation tree. Leaves are symbols, keyed by (source, container,
 // symbol) so that names that collide across subpaths (e.g. `enable` in ecdsa,
 // passkeys, and mfa) resolve unambiguously.
-//
-// Scope is intentionally the hot path: the RhinestoneSDK entry point, the
-// account instance, actions, and the VM-specific helpers. Types, errors, jwt-server, and the
-// /smart-sessions module are out of scope for now.
 
 export type SymbolEntry = {
   kind: 'symbol'
@@ -71,13 +67,6 @@ const evm = (symbol: string, experimental = false): SymbolEntry => ({
   experimental,
 })
 
-const hyperCore = (symbol: string): SymbolEntry => ({
-  kind: 'symbol',
-  symbol,
-  source: './hypercore',
-  callStyle: 'function',
-})
-
 export const manifest: Group[] = [
   {
     kind: 'group',
@@ -119,16 +108,6 @@ export const manifest: Group[] = [
           accountMethod('prepareExecution'),
           accountMethod('signExecution'),
           accountMethod('submitExecution'),
-        ],
-      },
-      {
-        kind: 'group',
-        group: 'User operations',
-        items: [
-          accountMethod('prepareUserOperation'),
-          accountMethod('signUserOperation'),
-          accountMethod('submitUserOperation'),
-          accountMethod('sendUserOperation'),
         ],
       },
       {
@@ -190,27 +169,6 @@ export const manifest: Group[] = [
       },
       {
         kind: 'group',
-        group: 'Recovery',
-        items: [
-          action('enable', './actions/recovery'),
-          // These return an array of calls that must each be sent as its own
-          // UserOperation, so they are plain functions rather than `action`s
-          {
-            kind: 'symbol',
-            symbol: 'recoverEcdsaOwnership',
-            source: './actions/recovery',
-            callStyle: 'function',
-          },
-          {
-            kind: 'symbol',
-            symbol: 'recoverPasskeyOwnership',
-            source: './actions/recovery',
-            callStyle: 'function',
-          },
-        ],
-      },
-      {
-        kind: 'group',
         group: 'MFA',
         items: [
           action('enable', './actions/mfa'),
@@ -226,7 +184,6 @@ export const manifest: Group[] = [
         items: [
           action('installModule', './actions'),
           action('uninstallModule', './actions'),
-          action('deploy', './actions'),
         ],
       },
       {
@@ -239,16 +196,6 @@ export const manifest: Group[] = [
           action('disableSession', './actions/smart-sessions'),
         ],
       },
-    ],
-  },
-  {
-    kind: 'group',
-    group: 'HyperCore',
-    items: [
-      hyperCore('getPerpMarket'),
-      hyperCore('getPerpMarkets'),
-      hyperCore('getPerpPosition'),
-      hyperCore('getPerpPositions'),
     ],
   },
   {

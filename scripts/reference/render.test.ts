@@ -51,35 +51,25 @@ describe('reference rendering', () => {
       promise({ type: 'array', elementType: ref('Call') }),
       'await build(input)',
     ],
-  ])('wraps %s action results in a UserOperation', (_name, type, calls) => {
+  ])('wraps %s action results in an execution', (_name, type, calls) => {
     const snippet = renderer.usageSnippet(entry('build', 'action'), {
       type,
       parameters: [parameter('input')],
     })
     expect(snippet).toBe(
-      `const prepared = await account.prepareUserOperation({\n  chain,\n  calls: ${calls},\n})`,
+      `const prepared = await account.prepareExecution({\n  chain,\n  calls: ${calls},\n})`,
     )
   })
 
-  it('preserves the reference pages and applies action policy to wrappers, not recovery helpers', () => {
+  it('preserves the reference pages and applies action policy to action builders', () => {
     const pages = leaves(manifest)
-    expect(pages).toHaveLength(56)
+    expect(pages).toHaveLength(44)
     const actions = pages.filter((page) => page.callStyle === 'action')
-    expect(actions).toHaveLength(23)
+    expect(actions).toHaveLength(21)
     for (const action of actions) {
       expect(renderer.usageSnippet(action, { type: ref('Call') })).toContain(
-        'account.prepareUserOperation',
+        'account.prepareExecution',
       )
-    }
-    const recovery = pages.filter(
-      (page) =>
-        page.source.includes('recovery') && page.callStyle === 'function',
-    )
-    expect(recovery).toHaveLength(2)
-    for (const helper of recovery) {
-      expect(
-        renderer.usageSnippet(helper, { type: promise(ref('Call')) }),
-      ).not.toContain('prepareUserOperation')
     }
   })
 
@@ -105,12 +95,8 @@ describe('reference rendering', () => {
     ).toBe('read()')
   })
 
-  it('keeps polling inputs and returns correlated even when one signature has no comment', () => {
+  it('renders the execution receipt and submission handle', () => {
     const signatures = [
-      {
-        parameters: [{ name: 'result', type: ref('UserOperationResult') }],
-        type: promise(ref('UserOperationReceipt')),
-      },
       {
         parameters: [{ name: 'submitted', type: ref('SubmittedExecution') }],
         type: promise(ref('ExecutionReceipt')),
@@ -120,15 +106,9 @@ describe('reference rendering', () => {
       entry('waitForExecution', 'accountMethod'),
       { signatures },
     )
-    const [polled, execution] = page.split('### Execution receipt')
-    const [, userOp] = polled.split('### UserOperation receipt')
-    expect(userOp).toContain('type="UserOperationResult" required')
-    expect(userOp).toContain('type="UserOperationReceipt"')
-    expect(execution).toContain('type="SubmittedExecution" required')
-    expect(execution).toContain('type="ExecutionReceipt"')
-    expect(page.match(/account.waitForExecution\(result\)/g)).toHaveLength(1)
+    expect(page).toContain('type="SubmittedExecution" required')
+    expect(page).toContain('type="ExecutionReceipt"')
     expect(page).toContain('account.waitForExecution(submitted)')
-    expect(page).toContain('const output = await')
   })
 
   it('preserves every authored example within its own overload', () => {

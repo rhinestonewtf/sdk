@@ -90,39 +90,19 @@ describe('orchestrator-v2 client', () => {
     })
   })
 
-  test('sends the bearer token in jwt mode', async () => {
-    const accessToken = vi.fn(async () => 'access')
+  test('refuses an id outside uint256 before reading auth headers or sending', async () => {
+    const getHeaders = vi.fn(async () => ({}))
     const fetch = vi.fn(async () => created())
-    const jwtClient = createOrchestratorV2Client({
-      url: 'https://orchestrator-v2.example/',
-      auth: createHttpAuth({ kind: 'jwt', accessToken }),
-      fetch,
-    })
-
-    await jwtClient.submitIntent(intent)
-
-    expect(fetch).toHaveBeenCalledWith(
-      'https://orchestrator-v2.example/intents',
-      expect.objectContaining({
-        headers: expect.objectContaining({ Authorization: 'Bearer access' }),
-      }),
-    )
-    expect(accessToken).toHaveBeenCalledOnce()
-  })
-
-  test('refuses an id outside uint256 before asking for a token or sending', async () => {
-    const accessToken = vi.fn(async () => 'access')
-    const fetch = vi.fn(async () => created())
-    const jwtClient = createOrchestratorV2Client({
+    const invalidIdClient = createOrchestratorV2Client({
       url: 'https://orchestrator-v2.example',
-      auth: createHttpAuth({ kind: 'jwt', accessToken }),
+      auth: { getHeaders },
       fetch,
     })
 
     await expect(
-      jwtClient.submitIntent({ ...intent, intentId: -1n }),
+      invalidIdClient.submitIntent({ ...intent, intentId: -1n }),
     ).rejects.toThrow(RangeError)
-    expect(accessToken).not.toHaveBeenCalled()
+    expect(getHeaders).not.toHaveBeenCalled()
     expect(fetch).not.toHaveBeenCalled()
   })
 

@@ -14,7 +14,7 @@ addresses and factory data do not change with these session compiler defaults.
 Delete removed keys entirely. Setting them to `undefined` or an empty value
 still rejects at runtime, even on widened objects. `toSession` throws and `validateSession` reports
 `REMOVED_CLAIM_POLICIES_INPUT` without resolving the rest of the definition.
-Nested API-key/JWT auth and bundler/paymaster service credentials are unchanged.
+Use `auth: { mode: 'apiKey', apiKey }`. Other authentication modes are not supported.
 
 ## New definitions
 

@@ -14,7 +14,6 @@ import {
 import { ENS_HCA_MODULE } from '../../modules/validators/ens'
 import type { AccountAdapter } from '../adapter'
 import { type DeploymentMaterial, deploymentPlan } from '../deployment'
-import { encodeErc7579Calls } from '../erc7579-calls'
 import { ModuleInstallationNotSupportedError } from '../error'
 import type { AccountConstruction } from '../types'
 import { encodeAddressEnvelope } from './shared'
@@ -120,11 +119,6 @@ export function createHcaAdapter(
   return {
     account: construction.account,
     capabilities: {
-      modular: false,
-      supportsDeployment: true,
-      supportsUserOperations: true,
-      supportsEip7702Adoption: false,
-      supportsSmartSessions: false,
       signatureEnvelope: { kind: 'hca', validator: ENS_HCA_MODULE },
     },
     getIdentity: (input) => ({
@@ -133,7 +127,6 @@ export function createHcaAdapter(
     }),
     getDeploymentPlan: (input) =>
       deploymentPlan(input.chain, hcaMaterial(input), input.deployed),
-    encodeCalls: encodeErc7579Calls,
     encodeModuleInstallation: () => {
       throw new ModuleInstallationNotSupportedError('hca')
     },

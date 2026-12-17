@@ -207,10 +207,6 @@ const UNDOCUMENTED_OK = new Set<string>([
   'wrapParaAccount', // adapter, deferred
 ])
 
-// Warn about function/class/method exports that live in modules the manifest
-// already documents, but are themselves missing from it. Scoped this way so
-// out-of-scope modules (jwt-server, errors, types, the standalone
-// /smart-sessions module) are never flagged.
 function warnMissingCoverage(): string[] {
   const documented = new Set(nameToPage.keys())
   const containers = new Set<string>()

@@ -1,3 +1,4 @@
+import fc from 'fast-check'
 import { base } from 'viem/chains'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { accountA } from '../../test/consts'
@@ -16,28 +17,51 @@ const definition = { chain: base, owners }
 afterEach(() => vi.restoreAllMocks())
 
 describe('removed inputs fail before effects', () => {
+  test('rejects every auth whose mode is not apiKey before callbacks or fetching', () => {
+    const fetch = vi.spyOn(globalThis, 'fetch')
+    const accessToken = vi.fn(async () => 'token')
+    const mode = fc.anything().filter((value) => value !== 'apiKey')
+    const withMode = fc.record(
+      { mode, accessToken: fc.constant(accessToken), apiKey: fc.string() },
+      { requiredKeys: ['mode', 'accessToken'] },
+    )
+    const other = fc
+      .anything()
+      .filter(
+        (value) =>
+          Boolean(value) &&
+          !(
+            typeof value === 'object' &&
+            'mode' in (value as object) &&
+            (value as { mode: unknown }).mode === 'apiKey'
+          ),
+      )
+    fc.assert(
+      fc.property(fc.oneof(withMode, other), (auth) => {
+        expect(() => Reflect.construct(RhinestoneSDK, [{ auth }])).toThrow(
+          /Unsupported auth mode.*apiKey/,
+        )
+      }),
+    )
+    expect(accessToken).not.toHaveBeenCalled()
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
   test.each(['old', '', undefined])(
-    'rejects top-level apiKey=%s including beside JWT auth',
+    'rejects top-level apiKey=%s beside nested auth',
     (apiKey) => {
       const fetch = vi.spyOn(globalThis, 'fetch')
-      const getToken = vi.fn(async () => 'token')
-      for (const nested of [
-        auth,
-        { mode: 'experimental_jwt' as const, accessToken: getToken },
-      ]) {
-        const widened = { apiKey, auth: nested }
-        expect(() => new RhinestoneSDK(widened)).toThrow(
-          /Top-level `apiKey` was removed/,
-        )
-        expect(() => resolveSdkConfig(widened)).toThrow(
-          /Top-level `apiKey` was removed/,
-        )
-        expect(() => captureLegacySdkConfig(widened, {})).toThrow(
-          /Top-level `apiKey` was removed/,
-        )
-      }
+      const widened = { apiKey, auth }
+      expect(() => new RhinestoneSDK(widened)).toThrow(
+        /Top-level `apiKey` was removed/,
+      )
+      expect(() => resolveSdkConfig(widened)).toThrow(
+        /Top-level `apiKey` was removed/,
+      )
+      expect(() => captureLegacySdkConfig(widened, {})).toThrow(
+        /Top-level `apiKey` was removed/,
+      )
       expect(fetch).not.toHaveBeenCalled()
-      expect(getToken).not.toHaveBeenCalled()
     },
   )
 

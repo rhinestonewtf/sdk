@@ -31,34 +31,17 @@ describe('architecture rules', () => {
     )
   })
 
-  test('permits the exact deploy type edge and rejects its runtime form', () => {
+  test('rejects action imports of the account API', () => {
     const edge = {
-      from: 'src/actions/deploy.ts',
+      from: 'src/actions/modules.ts',
       to: 'src/api/account.ts',
     }
 
-    expect(analyzeArchitecture(graph([{ ...edge, typeOnly: true }]))).toEqual(
-      [],
-    )
     expect(
       analyzeArchitecture(graph([{ ...edge, typeOnly: false }])).map(
         ({ rule }) => rule,
       ),
     ).toContain('actions-api')
-  })
-
-  test('keeps execution independent of UserOperations', () => {
-    const violations = analyzeArchitecture(
-      graph([
-        {
-          from: 'src/execution/submission.ts',
-          to: 'src/transactions/user-operations/send.ts',
-          typeOnly: false,
-        },
-      ]),
-    )
-
-    expect(violations.map(({ rule }) => rule)).toContain('workflow-isolation')
   })
 
   test('isolates the execution workflow', () => {
@@ -68,12 +51,6 @@ describe('architecture rules', () => {
       )
 
     expect(
-      rules(
-        'src/transactions/user-operations/workflow.ts',
-        'src/execution/operation.ts',
-      ),
-    ).toContain('workflow-isolation')
-    expect(
       rules('src/signing/plan.ts', 'src/execution/operation.ts'),
     ).toContain('layer-direction')
     expect(
@@ -82,21 +59,6 @@ describe('architecture rules', () => {
     expect(
       rules('src/execution/account.ts', 'src/config/account.ts', true),
     ).toContain('layer-direction')
-  })
-
-  test('rejects implementation files at the transactions namespace root', () => {
-    const violations = analyzeArchitecture({
-      files: ['src/transactions/index.ts'],
-      edges: [],
-      sourceText: { 'src/transactions/index.ts': '' },
-    })
-
-    expect(violations).toContainEqual({
-      rule: 'transactions-namespace-only',
-      path: ['src/transactions/index.ts'],
-      message:
-        'transactions is a namespace; implementation belongs to a workflow subdirectory',
-    })
   })
 
   test('rejects locale-sensitive ordering and case conversion', () => {

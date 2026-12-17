@@ -29,14 +29,11 @@ const publishedBarrels = new Set([
   'src/index.ts',
   'src/actions/index.ts',
   'src/errors/index.ts',
-  'src/hypercore/index.ts',
-  'src/jwt-server/index.ts',
   'src/smart-sessions/index.ts',
   'src/evm/index.ts',
   'src/solana/index.ts',
 ])
 
-const workflowLayers = new Set(['execution', 'user-operations'])
 const concreteClientFiles = new Set([
   'auth.ts',
   'client.ts',
@@ -154,8 +151,8 @@ export function readArchitectureGraph(): ArchitectureGraph {
 }
 
 function layer(path: string): string {
-  const [, root, nested] = path.split('/')
-  return root === 'transactions' ? (nested ?? root) : (root ?? '')
+  const [, root] = path.split('/')
+  return root ?? ''
 }
 
 function clientFile(path: string): string | undefined {
@@ -186,19 +183,8 @@ function edgeViolation(
     )
   }
 
-  if (
-    fromLayer === 'actions' &&
-    toLayer === 'api' &&
-    !(
-      edge.from === 'src/actions/deploy.ts' &&
-      edge.to === 'src/api/account.ts' &&
-      edge.typeOnly
-    )
-  ) {
-    return fail(
-      'actions-api',
-      'actions may only type-import api/account.ts from deploy.ts',
-    )
+  if (fromLayer === 'actions' && toLayer === 'api') {
+    return fail('actions-api', 'actions may not import the API')
   }
 
   if (
@@ -236,17 +222,6 @@ function edgeViolation(
     )
   }
 
-  if (
-    workflowLayers.has(fromLayer) &&
-    workflowLayers.has(toLayer) &&
-    fromLayer !== toLayer
-  ) {
-    return fail(
-      'workflow-isolation',
-      'intent and UserOperation workflows must remain independent',
-    )
-  }
-
   const forbiddenByLayer: Readonly<Record<string, ReadonlySet<string>>> = {
     chains: new Set([
       'accounts',
@@ -258,7 +233,6 @@ function edgeViolation(
       'execution',
       'modules',
       'signing',
-      'user-operations',
     ]),
     calls: new Set([
       'accounts',
@@ -269,44 +243,20 @@ function edgeViolation(
       'execution',
       'modules',
       'signing',
-      'user-operations',
     ]),
-    config: new Set([
-      'actions',
-      'api',
-      'clients',
-      'execution',
-      'signing',
-      'user-operations',
-    ]),
-    modules: new Set([
-      'accounts',
-      'api',
-      'config',
-      'execution',
-      'signing',
-      'user-operations',
-    ]),
-    accounts: new Set([
-      'api',
-      'clients',
-      'config',
-      'execution',
-      'signing',
-      'user-operations',
-    ]),
-    signing: new Set(['api', 'config', 'execution', 'user-operations']),
-    execution: new Set(['api', 'config', 'user-operations']),
-    'user-operations': new Set(['api', 'config', 'execution']),
-    actions: new Set(['execution', 'signing', 'user-operations']),
-    clients: new Set(['api', 'execution', 'user-operations']),
+    config: new Set(['actions', 'api', 'clients', 'execution', 'signing']),
+    modules: new Set(['accounts', 'api', 'config', 'execution', 'signing']),
+    accounts: new Set(['api', 'clients', 'config', 'execution', 'signing']),
+    signing: new Set(['api', 'config', 'execution']),
+    execution: new Set(['api', 'config']),
+    actions: new Set(['execution', 'signing']),
+    clients: new Set(['api', 'execution']),
   }
 
   const publicInputTypeEdge =
     edge.typeOnly &&
     edge.to === 'src/config/account.ts' &&
-    (edge.from === 'src/execution/types.ts' ||
-      edge.from === 'src/transactions/user-operations/types.ts')
+    edge.from === 'src/execution/types.ts'
 
   if (forbiddenByLayer[fromLayer]?.has(toLayer) && !publicInputTypeEdge) {
     return fail('layer-direction', `${fromLayer} must not depend on ${toLayer}`)
@@ -365,14 +315,6 @@ export function analyzeArchitecture(
   }
 
   for (const file of rewriteFiles) {
-    if (/^src\/transactions\/[^/]+\.ts$/.test(file)) {
-      violations.push({
-        rule: 'transactions-namespace-only',
-        path: [file],
-        message:
-          'transactions is a namespace; implementation belongs to a workflow subdirectory',
-      })
-    }
     if (
       ['src/common.ts', 'src/types.ts', 'src/utils.ts'].includes(file) ||
       /^src\/[^/]+\.(?:common|types|utils)\.ts$/.test(file)

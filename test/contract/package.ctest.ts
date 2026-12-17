@@ -10,14 +10,6 @@ import {
   type PackageManifest,
 } from '../../scripts/contract/shared.ts'
 
-interface JwtProbeResult {
-  ok: boolean
-  exports?: string[]
-  code?: string
-  name?: string
-  message?: string
-}
-
 interface ErrorIdentityProbeResult {
   threw: boolean
   strictConstructorIdentity?: boolean
@@ -64,12 +56,6 @@ const baseNoOptionalDirectory = requiredEnvironment(
 const currentNoOptionalDirectory = requiredEnvironment(
   'SDK_CONTRACT_CURRENT_NO_OPTIONAL_DIR',
 )
-const baseNoExpressDirectory = requiredEnvironment(
-  'SDK_CONTRACT_BASE_NO_EXPRESS_DIR',
-)
-const currentNoExpressDirectory = requiredEnvironment(
-  'SDK_CONTRACT_CURRENT_NO_EXPRESS_DIR',
-)
 const baseApiReport = readJson<ApiReport>(
   requiredEnvironment('SDK_CONTRACT_BASE_API_REPORT'),
 )
@@ -94,19 +80,13 @@ function normalizeExportTargets(
 }
 
 function publishMetadataContract(manifest: PackageManifest) {
-  // One-off: the release baseline still declares the dropped optional
-  // `express` peer until that minor ships. Remove this exemption after it does.
-  const { express: _peer, ...peerDependencies } =
-    manifest.peerDependencies ?? {}
-  const { express: _peerMeta, ...peerDependenciesMeta } =
-    manifest.peerDependenciesMeta ?? {}
   return {
     name: manifest.name,
     type: manifest.type,
     types: manifest.types,
     files: manifest.files,
-    peerDependencies,
-    peerDependenciesMeta,
+    peerDependencies: manifest.peerDependencies,
+    peerDependenciesMeta: manifest.peerDependenciesMeta,
     private: manifest.private,
     publishConfig: manifest.publishConfig,
   }
@@ -231,6 +211,8 @@ describe('packed package contract', () => {
 
     expect(publishMetadataContract(currentManifest)).toEqual({
       ...publishMetadataContract(baseManifest),
+      peerDependencies: { viem: baseManifest.peerDependencies?.viem },
+      peerDependenciesMeta: undefined,
       private: true,
       publishConfig: undefined,
     })
@@ -460,7 +442,7 @@ describe('packed package contract', () => {
     expect(currentResult).toEqual(baseResult)
   })
 
-  it('imports the root without optional server peers', () => {
+  it('imports the root without optional peers', () => {
     const baseResult = runProbe<string[]>(baseNoOptionalDirectory, 'root')
     const currentResult = runProbe<string[]>(currentNoOptionalDirectory, 'root')
 
@@ -480,41 +462,15 @@ describe('packed package contract', () => {
     }
   })
 
-  it('preserves optional-peer behavior for the JWT server entry point', () => {
-    const baseWithoutExpress = runProbe<JwtProbeResult>(
-      baseNoExpressDirectory,
-      'jwt-server',
-    )
-    const currentWithoutExpress = runProbe<JwtProbeResult>(
-      currentNoExpressDirectory,
-      'jwt-server',
-    )
-    expect(baseWithoutExpress.ok).toBe(true)
-    expect(currentWithoutExpress).toEqual(baseWithoutExpress)
-
-    const baseWithoutJose = runProbe<JwtProbeResult>(
-      baseNoOptionalDirectory,
-      'jwt-server',
-    )
-    const currentWithoutJose = runProbe<JwtProbeResult>(
-      currentNoOptionalDirectory,
-      'jwt-server',
-    )
-    expect(baseWithoutJose.ok).toBe(false)
-    expect(baseWithoutJose.code).toBe('ERR_MODULE_NOT_FOUND')
-    expect(baseWithoutJose.message).toContain("Cannot find package 'jose'")
-    expect(currentWithoutJose.code).toBe(baseWithoutJose.code)
-    expect(currentWithoutJose.name).toBe(baseWithoutJose.name)
-    expect(currentWithoutJose.message).toContain("Cannot find package 'jose'")
-  })
-
   it('declares no express peer', () => {
     const currentManifest = readJson<PackageManifest>(
       join(currentPackageDirectory, 'package.json'),
     )
 
     expect(currentManifest.peerDependencies).not.toHaveProperty('express')
-    expect(currentManifest.peerDependenciesMeta).not.toHaveProperty('express')
+    expect(currentManifest.peerDependenciesMeta ?? {}).not.toHaveProperty(
+      'express',
+    )
   })
 
   it('never imports express from published files', () => {

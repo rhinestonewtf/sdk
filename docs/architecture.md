@@ -8,15 +8,11 @@ Run `bun run check:architecture` to check dependency direction and cycles.
   on narrow ports and domain types.
 - Pass resolved inputs into the core. Keep aggregate SDK configuration and
   published entry points out of internal imports.
-- Sponsored execution and UserOperations may share signing, account adapters
-  and validators. Neither workflow may import the other, and shared code must
-  not depend on either workflow.
 
 ## Authentication boundary
 
 SDK construction requires nested `auth`: API keys use
-`auth: { mode: 'apiKey', apiKey }`; JWT providers and bundler/paymaster service
-keys are unchanged. Config resolution and compatibility materialization reject
+`auth: { mode: 'apiKey', apiKey }`. Config resolution and compatibility materialization reject
 any top-level `apiKey`, including empty, undefined and inherited keys, rather
 than letting legacy credentials override or disappear beside current auth.
 
@@ -94,29 +90,12 @@ With `replace`, `submitExecution` waits under the same rule, for at most an
 hour, then calls `replace` once and submits its result: a new intent ID on the
 same chain for the same account. Everything else is surfaced unchanged.
 
-### User-operation path
-
-ERC-4337 path for direct bundler execution:
-`prepareUserOperation` → `signUserOperation` → `submitUserOperation`, or
-`sendUserOperation` to do all three in one call. Returns a UserOp hash;
-`waitForExecution` resolves the receipt.
-
-This is also the only path that accepts `signers: { type: 'guardians' }`. The
-social recovery validator reverts on ERC-1271 and never validates intents, so
-`api/signer-selection.ts` rejects guardians everywhere else. Selecting it
-switches the validator used to derive the UserOp nonce key, which is how the
-account routes verification to the recovery module instead of the owner. It
-authorizes a single `execute` per UserOperation, so the calls from
-`actions/recovery` must be submitted one at a time.
-
 ## External integrations
 
 | System                  | Purpose                                   | Interface                    |
 | ----------------------- | ----------------------------------------- | ---------------------------- |
 | Orchestrator v2         | Intent submission (`POST /intents`)       | HTTP (`clients/orchestrator-v2/`) |
-| Bundler / paymaster / RPC | ERC-4337 preparation and submission     | `clients/bundler/`, `clients/paymaster/`, `clients/rpc/` (viem peer) |
-| JWT backend             | Mints short-lived auth tokens (JWT mode)  | `jwt-server/`                |
-| Hyperliquid `info`      | Perp market metadata and open positions   | HTTP (`hypercore/market.ts`) |
+| RPC | Account state and execution logs | `clients/rpc/` (viem peer) |
 
 Orchestrator v2 stores an intent before forwarding it. A failed submission
 can still execute, so a replacement needs proof that the signed operation

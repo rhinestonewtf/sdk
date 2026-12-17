@@ -21,7 +21,6 @@ import type {
   AccountConstructionInput,
   ProviderInput,
   SdkConstructionInput,
-  ServiceInput,
 } from './input'
 import type { LegacyAccountConfig } from './legacy'
 import { assertNoRemovedApiKey, assertSdkAuthInput } from './removed-inputs'
@@ -34,7 +33,6 @@ import type {
   ResolvedAuth,
   ResolvedProvider,
   ResolvedSdkConfig,
-  ResolvedServiceEndpoint,
   ResolvedSessionInstallation,
 } from './resolved'
 
@@ -102,28 +100,12 @@ function configureRecovery(
 
 function resolveAuth(input: SdkConstructionInput): ResolvedAuth {
   const auth = input.auth
-  if (auth.mode === 'apiKey') {
-    return { kind: 'api-key', apiKey: auth.apiKey }
-  }
-  return {
-    kind: 'jwt',
-    accessToken: auth.accessToken,
-  }
+  return { kind: 'api-key', apiKey: auth.apiKey }
 }
 
 function resolveProvider(input: ProviderInput | undefined): ResolvedProvider {
   if (!input) return { kind: 'public' }
   return { kind: 'custom', urls: input.urls }
-}
-
-function resolveService(
-  input: ServiceInput | undefined,
-): ResolvedServiceEndpoint | undefined {
-  if (!input) return undefined
-  if (input.type === 'custom') {
-    return { kind: 'custom', urls: input.url }
-  }
-  return { kind: input.type, apiKey: input.apiKey }
 }
 
 function resolveAccountDefinition(
@@ -210,8 +192,6 @@ export function resolveSdkConfig(
   defaults: SdkSemanticConfigDefaults = currentV2Defaults,
 ): ResolvedSdkConfig {
   assertSdkAuthInput(input)
-  const bundler = resolveService(input.bundler)
-  const paymaster = resolveService(input.paymaster)
   return {
     profile: defaults.id,
     defaults: {
@@ -225,10 +205,7 @@ export function resolveSdkConfig(
     auth: resolveAuth(input),
     orchestratorUrl: input.endpointUrl ?? defaults.orchestratorUrl,
     provider: resolveProvider(input.provider),
-    ...(bundler ? { bundler } : {}),
-    ...(paymaster ? { paymaster } : {}),
     headers: input.headers ?? emptyHeaders,
-    ...(input.hyperliquid ? { hyperliquid: input.hyperliquid } : {}),
   }
 }
 
@@ -273,8 +250,6 @@ function materializeSdkInvocationConfig<AuthProvider>(
   compatibility: LegacyAccountConfig<AuthProvider>,
 ): ResolvedSdkConfig {
   assertNoRemovedApiKey(compatibility)
-  const bundler = resolveService(compatibility.bundler)
-  const paymaster = resolveService(compatibility.paymaster)
   return {
     profile: sdk.profile,
     defaults: sdk.defaults,
@@ -285,12 +260,7 @@ function materializeSdkInvocationConfig<AuthProvider>(
         : sdk.defaults.environment,
     orchestratorUrl: compatibility.endpointUrl ?? sdk.defaults.orchestratorUrl,
     provider: resolveProvider(compatibility.provider),
-    ...(bundler ? { bundler } : {}),
-    ...(paymaster ? { paymaster } : {}),
     headers: compatibility.headers ?? emptyHeaders,
-    ...(compatibility.hyperliquid
-      ? { hyperliquid: compatibility.hyperliquid }
-      : {}),
   }
 }
 

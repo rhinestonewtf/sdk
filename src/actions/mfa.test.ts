@@ -8,9 +8,7 @@ import { base } from 'viem/chains'
 import { describe, expect, test, vi } from 'vitest'
 import { accountA, passkeyAccount } from '../../test/consts'
 import { RhinestoneSDK } from '..'
-import { resolveCalls } from '../calls/resolve'
-import { toEvmChainReference } from '../chains/caip2'
-import type { CallInput, OwnableValidatorConfig } from '../config/account'
+import type { CalldataInput, OwnableValidatorConfig } from '../config/account'
 import { ENS_HCA_MODULE } from '../modules/validators/ens'
 import {
   MULTI_FACTOR_VALIDATOR_ADDRESS,
@@ -64,14 +62,6 @@ const managementActionAbi = parseAbi([
   'function removeValidator(address validatorAddress, bytes12 validatorId)',
 ])
 
-async function resolveCallInputs(calls: readonly CallInput[], config: unknown) {
-  return resolveCalls(calls as never, {
-    account: accountAddress,
-    chain: toEvmChainReference(base.id),
-    config: config as never,
-  })
-}
-
 async function accountConfig() {
   const sdk = new RhinestoneSDK({
     auth: { mode: 'apiKey' as const, apiKey: 'test' },
@@ -108,15 +98,14 @@ function expectModuleArgument(data: `0x${string}`, expected: Address) {
   expect(decoded.args[1].toLowerCase()).toBe(expected.toLowerCase())
 }
 
-function expectSingleEvmCall(
-  calls: Awaited<ReturnType<typeof resolveCallInputs>>,
-) {
+function expectSingleEvmCall(calls: CalldataInput | CalldataInput[]) {
+  if (!Array.isArray(calls)) throw new Error('Expected a batch')
   expect(calls).toHaveLength(1)
   const call = calls[0]
-  if (!call || !('to' in call) || !call.data) {
+  if (!call?.data) {
     throw new Error('Expected one EVM calldata call')
   }
-  return call
+  return { to: call.to, data: call.data }
 }
 
 function managementFunctionName(data?: `0x${string}`) {
@@ -128,10 +117,11 @@ describe('MFA actions', () => {
   test.each(moduleCases)(
     'installs the $name module',
     async ({ argument, expected }) => {
-      const calls = await resolveCallInputs(
-        [enable([factor], 1, argument)],
-        await accountConfig(),
-      )
+      const calls = await enable([factor], 1, argument).resolve({
+        config: await accountConfig(),
+        chain: base,
+        accountAddress,
+      })
 
       const call = expectSingleEvmCall(calls)
       expect(call.to).toBe(accountAddress)
@@ -142,10 +132,11 @@ describe('MFA actions', () => {
   test.each(moduleCases)(
     'uninstalls the $name module',
     async ({ argument, expected }) => {
-      const calls = await resolveCallInputs(
-        [disable(argument)],
-        await accountConfig(),
-      )
+      const calls = await disable(argument).resolve({
+        config: await accountConfig(),
+        chain: base,
+        accountAddress,
+      })
 
       const call = expectSingleEvmCall(calls)
       expect(call.to).toBe(accountAddress)

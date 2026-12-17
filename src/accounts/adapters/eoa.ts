@@ -18,11 +18,6 @@ export function createEoaAdapter(
   return {
     account: construction.account,
     capabilities: {
-      modular: false,
-      supportsDeployment: false,
-      supportsUserOperations: false,
-      supportsEip7702Adoption: false,
-      supportsSmartSessions: false,
       signatureEnvelope: { kind: 'none' },
     },
     getIdentity: (input) => ({
@@ -31,9 +26,6 @@ export function createEoaAdapter(
     }),
     getDeploymentPlan: (input) =>
       deploymentPlan(input.chain, { address: eoaAddress(input) }, true),
-    encodeCalls: () => {
-      throw new Error('EOA calls do not use ERC-7579 encoding')
-    },
     encodeModuleInstallation: () => {
       throw new ModuleInstallationNotSupportedError('eoa')
     },

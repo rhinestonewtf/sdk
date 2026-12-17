@@ -1,5 +1,6 @@
 import {
   cpSync,
+  existsSync,
   mkdirSync,
   mkdtempSync,
   rmSync,
@@ -98,8 +99,14 @@ function buildBaseSubject(options: {
     if (checkedOutSha !== options.baseSha) {
       throw new Error('Base worktree is not the requested release commit')
     }
+    const baseManifest = readJson<PackageManifest>(
+      join(worktree, 'src/package.json'),
+    )
     const installBaseDependencies =
-      process.env.SDK_CONTRACT_INSTALL_BASE_DEPENDENCIES === '1'
+      process.env.SDK_CONTRACT_INSTALL_BASE_DEPENDENCIES === '1' ||
+      Object.keys(baseManifest.peerDependencies ?? {}).some(
+        (peer) => !existsSync(join(repositoryRoot, 'node_modules', peer)),
+      )
     if (installBaseDependencies) {
       runCommand('bun', ['install', '--frozen-lockfile'], { cwd: worktree })
     } else {
@@ -136,7 +143,6 @@ function stageConsumerSet(
 ): {
   full: string
   withoutOptionalPeers: string
-  withoutExpress: string
   packageDirectory: string
 } {
   const full = join(temporaryDirectory, `${name}-consumer-full`)
@@ -144,7 +150,6 @@ function stageConsumerSet(
     temporaryDirectory,
     `${name}-consumer-no-optional`,
   )
-  const withoutExpress = join(temporaryDirectory, `${name}-consumer-no-express`)
   const packageDirectory = createConsumerLayout({
     packageDirectory: subject.packageDirectory,
     consumerDirectory: full,
@@ -159,18 +164,7 @@ function stageConsumerSet(
     runtimeProbePath,
     includeOptionalPeers: false,
   })
-  createConsumerLayout({
-    packageDirectory: subject.packageDirectory,
-    consumerDirectory: withoutExpress,
-    dependencyRoot: subject.dependencyRoot,
-    runtimeProbePath,
-    includeOptionalPeers: true,
-  })
-  rmSync(join(withoutExpress, 'node_modules', 'express'), {
-    recursive: true,
-    force: true,
-  })
-  return { full, withoutOptionalPeers, withoutExpress, packageDirectory }
+  return { full, withoutOptionalPeers, packageDirectory }
 }
 
 function compileConsumer(consumerDirectory: string, fixturePath: string): void {
@@ -398,8 +392,6 @@ async function main(): Promise<void> {
           SDK_CONTRACT_BASE_NO_OPTIONAL_DIR: baseConsumers.withoutOptionalPeers,
           SDK_CONTRACT_CURRENT_NO_OPTIONAL_DIR:
             currentConsumers.withoutOptionalPeers,
-          SDK_CONTRACT_BASE_NO_EXPRESS_DIR: baseConsumers.withoutExpress,
-          SDK_CONTRACT_CURRENT_NO_EXPRESS_DIR: currentConsumers.withoutExpress,
           SDK_CONTRACT_BASE_API_REPORT: baseApiReportPath,
           SDK_CONTRACT_CURRENT_API_REPORT: currentApiReportPath,
           SDK_CONTRACT_API_COMPATIBILITY_REPORT: apiCompatibilityReportPath,

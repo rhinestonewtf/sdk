@@ -16,14 +16,9 @@ export type ValidatorPayloadKind =
   | 'message'
   | 'typed-data'
   | 'intent'
-  | 'user-operation'
   | 'session-enable'
 
-export type ValidatorSigningPurpose =
-  | 'erc1271'
-  | 'intent'
-  | 'user-operation'
-  | 'session-enable'
+export type ValidatorSigningPurpose = 'erc1271' | 'intent' | 'session-enable'
 
 export interface OwnableValidatorConfig {
   type: 'ecdsa'

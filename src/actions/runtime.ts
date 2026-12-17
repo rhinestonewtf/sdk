@@ -2,20 +2,20 @@ import { encodeFunctionData, maxUint256, size } from 'viem'
 import { createAccountConstruction } from '../accounts/construction'
 import { DefaultValidatorAlreadyInitializedError } from '../accounts/error'
 import { createAccountAdapter } from '../accounts/registry'
+import { toEvmChainReference } from '../chains/caip2'
 import { materializeRpcReader } from '../clients/rpc/compatibility'
 import type {
   CalldataInput,
   CallResolveContext,
   Session,
 } from '../config/account'
+import { accountMaterial } from '../config/account-runtime'
 import { resolveStandaloneAccountConfig } from '../config/resolve'
 import { assertAccountOwnersConfigured } from '../config/validate'
 import {
   encodeAccountModuleDeInitData,
   readInstalledModules,
   readValidatorInitialized,
-  readValidatorOwnership,
-  readValidatorThreshold,
 } from '../modules/read-core'
 import type { ResolvedModule } from '../modules/types'
 import { OWNABLE_VALIDATOR_ADDRESS } from '../modules/validators/ownable'
@@ -25,42 +25,20 @@ import { readSessionNonce } from '../modules/validators/smart-sessions/state'
 import type { Session as DomainSession } from '../modules/validators/smart-sessions/types'
 
 function actionContext(context: CallResolveContext) {
-  const resolved = resolveStandaloneAccountConfig(
-    context.config as never,
-    'current-v2',
-  )
+  const resolved = resolveStandaloneAccountConfig(context.config, 'current-v2')
   assertAccountOwnersConfigured(resolved)
-  const module =
-    resolved.sessions.module.source === 'explicit'
-      ? resolved.sessions.module.address
-      : undefined
-  const compatibilityFallback =
-    resolved.sessions.compatibilityFallback.source === 'explicit'
-      ? resolved.sessions.compatibilityFallback.address
-      : undefined
-  const chain = {
-    kind: 'evm',
-    id: context.chain.id,
-    caip2: `eip155:${context.chain.id}`,
-  } as const
   const construction = createAccountConstruction({
-    material: {
-      account: resolved.account,
-      ...(resolved.owners ? { owner: resolved.owners } : {}),
-      modules: resolved.modules,
-      ...(resolved.initData ? { initData: resolved.initData } : {}),
-      ...(resolved.eoa ? { eoa: resolved.eoa } : {}),
+    material: accountMaterial({
+      ...resolved,
       sessions: {
-        enabled: resolved.sessions.enabled,
+        ...resolved.sessions,
         environment:
           context.config.useDevContracts === true
             ? 'development'
             : 'production',
-        ...(module ? { module } : {}),
-        ...(compatibilityFallback ? { compatibilityFallback } : {}),
       },
-    },
-    chain,
+    }),
+    chain: toEvmChainReference(context.chain.id),
     deployed: false,
   })
   const adapter = createAccountAdapter(construction)
@@ -68,7 +46,7 @@ function actionContext(context: CallResolveContext) {
     resolved,
     construction,
     adapter,
-    address: adapter.getIdentity(construction).address,
+    address: context.accountAddress,
   }
 }
 
@@ -91,40 +69,6 @@ function defaultValidatorConfigured(
         size(module.initData) > 0,
     )
   )
-}
-
-export async function readOwnershipFor(
-  context: CallResolveContext,
-  account: `0x${string}`,
-  validator: `0x${string}`,
-): Promise<{ readonly owners: readonly `0x${string}`[]; threshold: number }> {
-  const reader = materializeRpcReader({
-    chain: context.chain,
-    provider: context.config.provider,
-  })
-  return readValidatorOwnership({
-    rpc: reader.rpc,
-    chain: reader.chain,
-    account,
-    validator,
-  })
-}
-
-export async function readThresholdFor(
-  context: CallResolveContext,
-  account: `0x${string}`,
-  validator: `0x${string}`,
-): Promise<number> {
-  const reader = materializeRpcReader({
-    chain: context.chain,
-    provider: context.config.provider,
-  })
-  return readValidatorThreshold({
-    rpc: reader.rpc,
-    chain: reader.chain,
-    account,
-    validator,
-  })
 }
 
 export async function resolveValidatorInstallation(

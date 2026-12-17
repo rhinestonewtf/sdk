@@ -8,7 +8,6 @@ import type {
   TypedDataDefinition,
 } from 'viem'
 import { isAddressEqual } from 'viem'
-import type { UserOperationReceipt } from 'viem/account-abstraction'
 import { publicKeyToAddress } from 'viem/utils'
 import type { SwigReservationOwner } from '../accounts/solana/address'
 import {
@@ -33,7 +32,6 @@ import type {
   SolanaManagedAccountConfig,
   SolanaOwner,
   SolanaStandaloneAccountConfig,
-  UserOperationTransaction,
 } from '../config/account'
 import type { LegacyAccountConfig } from '../config/legacy'
 import { materializeAccountInvocationContext } from '../config/resolve'
@@ -60,20 +58,8 @@ import type {
   SessionDetails,
   SessionDetailsOptions,
 } from '../modules/validators/smart-sessions/types'
-import type { OwnerSignerSelection } from '../signing/types'
-import type {
-  PreparedUserOperation,
-  PreparedUserOperationData,
-  SignedUserOperationData,
-  UserOperationResult,
-} from '../transactions/user-operations/types'
 import type { CoreComposition } from './compose-types'
-import {
-  adaptSignerSelection,
-  adaptUserOperationSignerSelection,
-} from './signer-selection'
-
-type Compat = LegacyAccountConfig<unknown>
+import { adaptSignerSelection } from './signer-selection'
 
 type AccountVm = 'evm' | 'solana'
 type DefaultAccountConfig = Readonly<{ evm: EvmAccountConfig }>
@@ -151,7 +137,7 @@ export interface SolanaStandaloneAccount<
   }>,
 > extends RhinestoneAccountBase<C> {}
 
-/** Full EVM management, signing, UserOperation and account-read capabilities. */
+/** Full EVM management, signing, execution and account-read capabilities. */
 export interface ManagedEvmAccount<
   C extends RhinestoneAccountConfig = DefaultAccountConfig,
 > {
@@ -293,61 +279,6 @@ export interface ManagedEvmAccount<
     chain: Chain,
     signers: SignerSet | undefined,
   ): Promise<Hex>
-  /**
-   * Prepare a user operation for signing.
-   * @param transaction User operation to prepare
-   * @returns The prepared user operation data
-   * @see {@link signUserOperation} to sign the prepared user operation
-   * @see {@link submitUserOperation} to submit the signed user operation
-   * @see {@link sendUserOperation} to prepare, sign, and submit in one call
-   */
-  prepareUserOperation(
-    transaction: UserOperationTransaction,
-  ): Promise<PreparedUserOperationData>
-  /**
-   * Sign a prepared user operation.
-   * @param preparedUserOperation Prepared user operation data
-   * @returns The signed user operation data
-   * @see {@link prepareUserOperation} to prepare the user operation data for signing
-   * @see {@link submitUserOperation} to submit the signed user operation
-   */
-  signUserOperation(
-    preparedUserOperation: PreparedUserOperationData,
-  ): Promise<SignedUserOperationData>
-  /**
-   * Submit a signed user operation.
-   * @param signedUserOperation Signed user operation data
-   * @returns The user operation result (a UserOp hash)
-   * @see {@link signUserOperation} to sign the user operation data
-   * @see {@link waitForExecution} to wait for the user operation to execute onchain
-   */
-  submitUserOperation(
-    signedUserOperation: SignedUserOperationData,
-  ): Promise<UserOperationResult>
-  /**
-   * Prepare, sign, and submit a user operation in a single call.
-   * @param transaction User operation to send
-   * @returns The user operation result (a UserOp hash)
-   * @see {@link waitForExecution} to wait for the user operation to execute onchain
-   */
-  sendUserOperation(
-    transaction: UserOperationTransaction,
-  ): Promise<UserOperationResult>
-  /**
-   * Wait for a submitted UserOperation receipt.
-   *
-   * `userOperationResult` comes from `submitUserOperation` or `sendUserOperation`.
-   * An unsuccessful execution can still return a receipt; inspect `success`
-   * rather than expecting every execution failure to reject.
-   * @param result The submitted UserOperation result
-   * @returns The bundler's UserOperation receipt, including its success flag
-   * @example
-   * ```ts
-   * const receipt = await account.waitForExecution(userOperationResult)
-   * console.log(receipt.success)
-   * ```
-   */
-  waitForExecution(result: UserOperationResult): Promise<UserOperationReceipt>
   /**
    * Wait for a submitted execution to run onchain.
    *
@@ -578,114 +509,7 @@ export function createAccountFacade<C extends RhinestoneAccountConfig>(
       })
       return result.signature
     },
-    async prepareUserOperation(transaction) {
-      const ctx = context('prepare-user-operation')
-      const signers = userOperationSignerSelection(ctx, transaction)
-      const prepared = await workflowsFor(ctx).prepareUserOperation(ctx, {
-        chain: toEvmChainReference(transaction.chain.id),
-        calls: transaction.calls.map((call) =>
-          adaptCall(call, transaction.chain),
-        ),
-        ...(transaction.gasLimit === undefined
-          ? {}
-          : { gasLimit: transaction.gasLimit }),
-        ...(signers ? { signers } : {}),
-      })
-      const data: PreparedUserOperationData = {
-        userOperation:
-          prepared.operation as unknown as PreparedUserOperationData['userOperation'],
-        hash: prepared.hash,
-        transaction,
-      }
-      return data
-    },
-    async signUserOperation(preparedUserOperation) {
-      const ctx = context('sign-user-operation')
-      const signers = userOperationSignerSelection(
-        ctx,
-        preparedUserOperation.transaction,
-      )
-      // Recompute from the current public operation and live owners.
-      const internal = await workflowsFor(ctx).reconstructPreparedUserOperation(
-        ctx,
-        {
-          chain: toEvmChainReference(
-            preparedUserOperation.transaction.chain.id,
-          ),
-          operation:
-            preparedUserOperation.userOperation as unknown as PreparedUserOperation<Compat>['operation'],
-          ...(signers ? { signers } : {}),
-        },
-      )
-      const signed = await workflowsFor(ctx).signUserOperation(ctx, internal)
-      const data: SignedUserOperationData = {
-        ...preparedUserOperation,
-        signature: signed.signature,
-      }
-      return data
-    },
-    async submitUserOperation(signedUserOperation) {
-      const ctx = context('submit-user-operation')
-      const signers = userOperationSignerSelection(
-        ctx,
-        signedUserOperation.transaction,
-      )
-      // The public operation and top-level signature remain authoritative.
-      const internal = await workflowsFor(ctx).reconstructSignedUserOperation(
-        ctx,
-        {
-          chain: toEvmChainReference(signedUserOperation.transaction.chain.id),
-          operation:
-            signedUserOperation.userOperation as unknown as PreparedUserOperation<Compat>['operation'],
-          signature: signedUserOperation.signature,
-          ...(signers ? { signers } : {}),
-        },
-      )
-      const submitted = await workflowsFor(ctx).submitUserOperation(
-        ctx,
-        internal,
-      )
-      return {
-        type: 'userop',
-        hash: submitted.hash,
-        chain: submitted.chain.id,
-      }
-    },
-    async sendUserOperation(transaction) {
-      const ctx = context('send-user-operation')
-      const signers = userOperationSignerSelection(ctx, transaction)
-      const submitted = await workflowsFor(ctx).sendUserOperation(ctx, {
-        chain: toEvmChainReference(transaction.chain.id),
-        calls: transaction.calls.map((call) =>
-          adaptCall(call, transaction.chain),
-        ),
-        ...(transaction.gasLimit === undefined
-          ? {}
-          : { gasLimit: transaction.gasLimit }),
-        ...(signers ? { signers } : {}),
-      })
-      return {
-        type: 'userop',
-        hash: submitted.hash,
-        chain: submitted.chain.id,
-      }
-    },
-    waitForExecution: (async (
-      result: UserOperationResult | SubmittedExecution,
-      options?: WaitForExecutionOptions,
-    ): Promise<UserOperationReceipt | ExecutionReceipt> => {
-      if (!isUserOperationResult(result)) {
-        return execution.waitForExecution(result, options)
-      }
-      const ctx = context('wait-for-execution')
-      return workflowsFor(ctx)
-        .waitForUserOperationStatus(ctx, {
-          type: 'userop',
-          chain: toEvmChainReference(result.chain),
-          hash: result.hash,
-        })
-        .then((status) => status.receipt as UserOperationReceipt)
-    }) as unknown as ManagedEvmAccount<C>['waitForExecution'],
+    waitForExecution: execution.waitForExecution,
     getAddress: ((vm: AccountVm): Address | SolanaAddress => {
       if (vm === 'solana') {
         if (
@@ -863,23 +687,6 @@ export function createSolanaAccountFacade<C extends RhinestoneAccountConfig>(
       throw new AccountVmNotConfiguredError(String(vm))
     }) as RhinestoneAccountBase<C>['getAddress'],
   }
-}
-
-function isUserOperationResult(
-  result: SubmittedExecution | UserOperationResult,
-): result is UserOperationResult {
-  return 'type' in result && result.type === 'userop'
-}
-
-function userOperationSignerSelection(
-  context: AccountInvocationContext<Compat>,
-  transaction: UserOperationTransaction,
-): OwnerSignerSelection | undefined {
-  if (!transaction.signers) return undefined
-  if (transaction.signers.type === 'session') {
-    throw new Error('No account found')
-  }
-  return adaptUserOperationSignerSelection(context.account, transaction.signers)
 }
 
 function adaptCall(call: CallInput, chain: Chain) {

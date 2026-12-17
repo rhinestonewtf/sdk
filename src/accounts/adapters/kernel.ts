@@ -20,7 +20,6 @@ import {
   KERNEL_SALT_DEFAULTS,
   selectedValue,
 } from '../deployment'
-import { encodeErc7579Calls } from '../erc7579-calls'
 import type { AccountConstruction } from '../types'
 import { encodeUninstallModule } from './shared'
 
@@ -158,11 +157,6 @@ export function createKernelAdapter(
   return {
     account: construction.account,
     capabilities: {
-      modular: true,
-      supportsDeployment: true,
-      supportsUserOperations: true,
-      supportsEip7702Adoption: false,
-      supportsSmartSessions: true,
       signatureEnvelope: { kind: 'kernel', validator, isRoot: true },
     },
     getIdentity: (input) => ({
@@ -171,7 +165,6 @@ export function createKernelAdapter(
     }),
     getDeploymentPlan: (input) =>
       deploymentPlan(input.chain, kernelMaterial(input), input.deployed),
-    encodeCalls: encodeErc7579Calls,
     encodeModuleInstallation: kernelInstallData,
     encodeModuleUninstallation: encodeUninstallModule,
     encodeSignatureEnvelope: ({ envelope, validatorContribution }) => {

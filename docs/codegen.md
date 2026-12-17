@@ -41,10 +41,10 @@ back to a legacy location. The generated group always uses the canonical
 
 `bun run test:reference` builds the SDK, extracts fresh TypeDoc, renders into an
 isolated `.scratch/reference-examples-*` directory, packs `src/`, and compiles
-every rendered TypeScript Usage block against the packed public package. It
-currently covers 73 pages and 78 blocks. The inventory comes from the manifest,
-so additions, missing Usage blocks, stale context registrations, malformed
-fences, non-public imports, casts, and suppressions fail closed.
+every rendered TypeScript Usage block against the packed public package. The
+inventory comes from the manifest, so additions, missing Usage blocks, stale
+context registrations, malformed fences, non-public imports, casts, and
+suppressions fail closed.
 
 The gate keeps overload Usage blocks separate and checks their inferred return
 types, including both signing and polling contracts. It also runs negative
@@ -62,7 +62,7 @@ source-alias typechecking, or execute snippets that can submit transactions.
 
 Hot path only: entry points, the account instance, actions, and the
 `/solana` and `/evm` helpers. Types,
-errors, `jwt-server`, and the standalone `/smart-sessions` module are out of
+errors and the standalone `/smart-sessions` module are out of
 scope. Edit `manifest.ts` to change what is documented and how it is grouped —
 the mapping is **curated, not automatic**, so the generator warns when a public
 export in an already-documented module is missing from `manifest.ts`; add new

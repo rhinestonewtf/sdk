@@ -5,9 +5,7 @@ import { FactoryArgsNotAvailableError } from '../accounts/error'
 import { createAccountAdapter } from '../accounts/registry'
 import { toEvmChainReference } from '../chains/caip2'
 import { getChainById } from '../chains/catalog'
-import { createBundlerClient } from '../clients/bundler/client'
 import { createConfiguredOrchestratorV2Client } from '../clients/orchestrator-v2/client'
-import { createPaymasterClient } from '../clients/paymaster/client'
 import { createRpcPort } from '../clients/rpc/client'
 import {
   accountMaterial,
@@ -71,23 +69,9 @@ import { createSignerInvocationPort } from '../signing/signers/registry'
 import type { ExternalSignerRegistry } from '../signing/signers/types'
 import { resolveAccountTypedDataSigning } from '../signing/typed-data'
 import type {
-  OwnerSignerSelection,
   SignerInvocationPort,
   SigningCheckpointPort,
 } from '../signing/types'
-import { prepareUserOperation } from '../transactions/user-operations/prepare'
-import {
-  reconstructPreparedUserOperation,
-  reconstructSignedUserOperation,
-} from '../transactions/user-operations/reconstruct'
-import { sendUserOperation } from '../transactions/user-operations/send'
-import { signUserOperation } from '../transactions/user-operations/sign'
-import {
-  getUserOperationStatus,
-  waitForUserOperationStatus,
-} from '../transactions/user-operations/status'
-import { submitUserOperation } from '../transactions/user-operations/submit'
-import type { UserOperationWorkflowContext } from '../transactions/user-operations/types'
 import type {
   AccountComposition,
   AccountWorkflows,
@@ -117,13 +101,6 @@ function createConfiguredDependencies(
     ...(orchestratorV2 ? { orchestratorV2 } : {}),
     rpc,
     intentExecutions: rpc,
-    bundler: createBundlerClient({
-      endpoint: config.bundler,
-      provider: config.provider,
-    }),
-    ...(config.paymaster
-      ? { paymaster: createPaymasterClient({ endpoint: config.paymaster }) }
-      : {}),
     clock: {
       now: Date.now,
       sleep: (milliseconds) =>
@@ -182,43 +159,6 @@ export function createAccountComposition<CompatibilityConfig>(
         executionTrackingContext(context, dependencies),
         submitted,
         timeout,
-      ),
-    prepareUserOperation: (context, input) =>
-      prepareUserOperation(
-        userOperationContext(context, dependencies, input.signers),
-        input,
-      ),
-    signUserOperation: (context, input) =>
-      signUserOperation(
-        userOperationContext(context, dependencies, input.input.signers),
-        input,
-      ),
-    submitUserOperation: (context, input) =>
-      submitUserOperation(userOperationContext(context, dependencies), input),
-    sendUserOperation: (context, input) =>
-      sendUserOperation(
-        userOperationContext(context, dependencies, input.signers),
-        input,
-      ),
-    getUserOperationStatus: (context, input) =>
-      getUserOperationStatus(
-        userOperationContext(context, dependencies),
-        input,
-      ),
-    waitForUserOperationStatus: (context, input) =>
-      waitForUserOperationStatus(
-        userOperationContext(context, dependencies),
-        input,
-      ),
-    reconstructPreparedUserOperation: (context, input) =>
-      reconstructPreparedUserOperation(
-        userOperationContext(context, dependencies, input.signers),
-        input,
-      ),
-    reconstructSignedUserOperation: (context, input) =>
-      reconstructSignedUserOperation(
-        userOperationContext(context, dependencies, input.signers),
-        input,
       ),
     getInitData: (context) => accountInitData(context.account),
     isDeployed: (context, chain) =>
@@ -504,30 +444,6 @@ function executionTrackingContext<CompatibilityConfig>(
   return {
     executor: getIntentExecutorModule(account.sessions.environment).address,
     rpc: dependencies.intentExecutions,
-    clock: dependencies.clock,
-  }
-}
-
-function userOperationContext<CompatibilityConfig>(
-  context: AccountInvocationContext<CompatibilityConfig>,
-  dependencies: CoreDependencies,
-  selection?: OwnerSignerSelection,
-): UserOperationWorkflowContext<CompatibilityConfig> {
-  if (!dependencies.bundler) {
-    throw new Error('A bundler client is required for UserOperations')
-  }
-  return {
-    compatibilityConfig: context.compatibilityConfig,
-    account: createAccountRuntimePort(context.account, dependencies),
-    rpc: dependencies.rpc,
-    bundler: dependencies.bundler,
-    ...(dependencies.paymaster ? { paymaster: dependencies.paymaster } : {}),
-    signerInvoker: signerInvoker(
-      context.account,
-      dependencies,
-      selection?.validator,
-    ),
-    checkpoints: checkpointPort(dependencies),
     clock: dependencies.clock,
   }
 }

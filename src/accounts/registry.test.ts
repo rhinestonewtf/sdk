@@ -79,23 +79,18 @@ describe('account adapter registry', () => {
   })
 
   test.each([
-    ['safe', true, true],
-    ['nexus', true, true],
-    ['kernel', true, true],
-    ['startale', true, true],
-    ['hca', false, false],
-    ['eoa', false, false],
-  ] as const)(
-    '%s exposes explicit modular and session capabilities',
-    (kind, modular, sessions) => {
-      const input = construction(accountInputs[kind])
-      const adapter = createAccountAdapter(input)
-      expect(adapter.account.kind).toBe(kind)
-      expect(adapter.capabilities.modular).toBe(modular)
-      expect(adapter.capabilities.supportsSmartSessions).toBe(sessions)
-      expect(adapter.getIdentity(input).address).toMatch(/^0x[\da-f]{40}$/i)
-    },
-  )
+    ['safe'],
+    ['nexus'],
+    ['kernel'],
+    ['startale'],
+    ['hca'],
+    ['eoa'],
+  ] as const)('%s exposes its identity', (kind) => {
+    const input = construction(accountInputs[kind])
+    const adapter = createAccountAdapter(input)
+    expect(adapter.account.kind).toBe(kind)
+    expect(adapter.getIdentity(input).address).toMatch(/^0x[\da-f]{40}$/i)
+  })
 
   test('adopted smart accounts use their EOA identity without deployment data', () => {
     const input = construction({

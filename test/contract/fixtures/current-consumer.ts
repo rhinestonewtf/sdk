@@ -1,4 +1,4 @@
-import { RhinestoneSDK } from '@rhinestone/sdk'
+import { type CallInput, RhinestoneSDK } from '@rhinestone/sdk'
 import {
   InvalidSolanaTransactionArtifactError,
   isIntentIdConflictError,
@@ -57,6 +57,11 @@ const sdk = new RhinestoneSDK({
 
 async function useCurrentAccountApi() {
   const account = await sdk.createAccount({ evm, solana: { address: solana } })
+  const calls = [{ to: owner.address }] satisfies [CallInput]
+  const prepared = await account.prepareExecution({ chain: base, calls })
+  const signed = await account.signExecution(prepared)
+  const submitted = await account.submitExecution(signed)
+  await account.waitForExecution(submitted)
   account.getAddress('evm')
   account.getAddress('solana')
 

@@ -5,7 +5,6 @@ import { encodeQuorumErc1271Signature } from '../../signing/quorum'
 import {
   buildQuorumMerkleTree,
   encodeQuorumMerkleEnvelope,
-  encodeQuorumMockSignature,
   encodeQuorumValidatorContribution,
   resolveQuorumValidator,
 } from './quorum'
@@ -67,9 +66,6 @@ describe('Quorum validator encoding', () => {
     expect(() =>
       resolveQuorumValidator(definition({ explicitModule: false })),
     ).toThrow('deployed module address')
-    expect(() =>
-      encodeQuorumMockSignature(definition({ kind: 'ecdsa' })),
-    ).toThrow('requires a quorum validator')
   })
 
   test('rejects malformed owner policies', () => {

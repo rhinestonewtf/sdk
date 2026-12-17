@@ -161,7 +161,9 @@ catalog support, deployed bytecode or end-to-end settlement.
 compiles isolated consumers against both tarballs. Use `SDK_CONTRACT_BASE_SHA`
 to pin a different v4 baseline. CI pins the pull request base and installs
 its frozen dependencies. Set `SDK_CONTRACT_INSTALL_BASE_DEPENDENCIES=1` to
-do the same locally. Otherwise both builds use the current installation.
+do the same locally. The base also installs its frozen dependencies when a
+peer is missing locally.
+Otherwise both builds use the current installation.
 
 Both v4 packages must support the execution error guards in `current-consumer.ts`.
 The `sdk-version` probe signs a local execution and checks the header on the
@@ -185,9 +187,7 @@ The command validates:
   here explicitly because runtime export-key checks cannot observe them;
 - compatibility probes preserve address-only init data, legacy module shapes,
   and public error identity;
-- optional-peer behavior — the root imports without `jose`, and `/jwt-server`
-  declares no `express` peer, never imports it, and fails cleanly without
-  `jose`;
+- the root imports without optional peers, and the package declares only `viem` as a peer;
 - public error constructor identity survives across the package boundary;
 - `publint` metadata validity;
 - the per-entry `size-limit` gate for every published subpath.

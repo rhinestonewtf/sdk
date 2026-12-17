@@ -6,9 +6,7 @@ import type {
   TypedDataDefinition,
 } from 'viem'
 import type { EvmChainReference } from '../chains/types'
-import type { BundlerPort } from '../clients/bundler/port'
 import type { OrchestratorV2Port } from '../clients/orchestrator-v2/port'
-import type { PaymasterPort } from '../clients/paymaster/port'
 import type { IntentExecutionPort, RpcPort } from '../clients/rpc/port'
 import type {
   AccountInvocationContext,
@@ -27,25 +25,12 @@ import type {
   SessionDetailsOptions,
 } from '../modules/validators/smart-sessions/types'
 import type { Erc1271Signer } from '../signing/erc1271'
-import type {
-  OwnerSignerSelection,
-  SignerInvocationPort,
-  SigningTranscript,
-} from '../signing/types'
-import type {
-  PreparedUserOperation,
-  SignedUserOperation,
-  SubmittedUserOperation,
-  UserOperationInput,
-  UserOperationStatus,
-} from '../transactions/user-operations/types'
+import type { SignerInvocationPort, SigningTranscript } from '../signing/types'
 
 export interface CoreDependencies {
   readonly orchestratorV2?: OrchestratorV2Port
   readonly rpc: RpcPort
   readonly intentExecutions: IntentExecutionPort
-  readonly bundler?: BundlerPort
-  readonly paymaster?: PaymasterPort
   readonly signerInvoker?: SignerInvocationPort
   readonly clock: ClockPort
 }
@@ -101,47 +86,6 @@ export interface AccountWorkflows<CompatibilityConfig = unknown> {
     submitted: SubmittedIntentExecution,
     timeout?: number,
   ) => Promise<{ readonly transactionHash: Hash }>
-  readonly prepareUserOperation: (
-    context: AccountInvocationContext<CompatibilityConfig>,
-    input: UserOperationInput<CompatibilityConfig>,
-  ) => Promise<PreparedUserOperation<CompatibilityConfig>>
-  readonly signUserOperation: (
-    context: AccountInvocationContext<CompatibilityConfig>,
-    input: PreparedUserOperation<CompatibilityConfig>,
-  ) => Promise<SignedUserOperation<CompatibilityConfig>>
-  readonly submitUserOperation: (
-    context: AccountInvocationContext<CompatibilityConfig>,
-    input: SignedUserOperation<CompatibilityConfig>,
-  ) => Promise<SubmittedUserOperation>
-  readonly sendUserOperation: (
-    context: AccountInvocationContext<CompatibilityConfig>,
-    input: UserOperationInput<CompatibilityConfig>,
-  ) => Promise<SubmittedUserOperation>
-  readonly getUserOperationStatus: (
-    context: AccountInvocationContext<CompatibilityConfig>,
-    input: SubmittedUserOperation,
-  ) => Promise<UserOperationStatus>
-  readonly waitForUserOperationStatus: (
-    context: AccountInvocationContext<CompatibilityConfig>,
-    input: SubmittedUserOperation,
-  ) => Promise<UserOperationStatus>
-  readonly reconstructPreparedUserOperation: (
-    context: AccountInvocationContext<CompatibilityConfig>,
-    input: {
-      readonly chain: EvmChainReference
-      readonly operation: PreparedUserOperation<CompatibilityConfig>['operation']
-      readonly signers?: OwnerSignerSelection
-    },
-  ) => Promise<PreparedUserOperation<CompatibilityConfig>>
-  readonly reconstructSignedUserOperation: (
-    context: AccountInvocationContext<CompatibilityConfig>,
-    input: {
-      readonly chain: EvmChainReference
-      readonly operation: PreparedUserOperation<CompatibilityConfig>['operation']
-      readonly signature: Hex
-      readonly signers?: OwnerSignerSelection
-    },
-  ) => Promise<SignedUserOperation<CompatibilityConfig>>
   readonly getInitData: (
     context: AccountInvocationContext<CompatibilityConfig>,
   ) => { readonly factory: Address; readonly factoryData: Hex }

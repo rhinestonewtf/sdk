@@ -15,12 +15,6 @@ import type {
 import type { WebAuthnAccount } from 'viem/account-abstraction'
 import type { AccountType } from '../accounts/types'
 import type { SolanaAddress } from '../chains/non-evm'
-import type { HyperliquidConfig } from '../hypercore/market'
-import type {
-  ClosePerpRequest,
-  HyperCoreOptions,
-  OpenPerpRequest,
-} from '../hypercore/types'
 import type { SwapVenueFor } from '../modules/validators/smart-sessions/swap/scope'
 import type {
   DroppedSettlementLayer,
@@ -148,26 +142,6 @@ type ProviderConfig = {
   type: 'custom'
   urls: Record<number, string>
 }
-
-type BundlerConfig =
-  | {
-      type: 'pimlico' | 'biconomy'
-      apiKey: string
-    }
-  | {
-      type: 'custom'
-      url: string | Record<number, string>
-    }
-
-type PaymasterConfig =
-  | {
-      type: 'pimlico' | 'biconomy'
-      apiKey: string
-    }
-  | {
-      type: 'custom'
-      url: string | Record<number, string>
-    }
 
 type OwnerSet =
   | OwnableValidatorConfig
@@ -1438,23 +1412,10 @@ interface ApiKeyAuth {
   apiKey: string
 }
 
-interface JwtAuth {
-  mode: 'experimental_jwt'
-  /** Static access token, or async getter for refreshable tokens. */
-  accessToken: string | (() => Promise<string>)
-}
-
-type AuthConfig = ApiKeyAuth | JwtAuth
+type AuthConfig = ApiKeyAuth
 
 interface RhinestoneSDKConfigBase {
   provider?: ProviderConfig
-  bundler?: BundlerConfig
-  paymaster?: PaymasterConfig
-  /**
-   * Where and how to reach Hyperliquid for market and position reads.
-   * Defaults to Hyperliquid mainnet over the global `fetch`.
-   */
-  hyperliquid?: HyperliquidConfig
   /** @internal */
   endpointUrl?: string
   /**
@@ -1571,26 +1532,7 @@ interface PerChainSessionSignerSet {
 
 type SessionSignerSet = SingleSessionSignerSet | PerChainSessionSignerSet
 
-/**
- * Signs with the account's recovery guardians instead of its owners.
- *
- * Only valid for UserOperations: the social recovery validator rejects
- * ERC-1271 signatures and the intent flow entirely, and it accepts a single
- * `execute` call targeting an installed validator.
- */
-interface GuardiansSignerSet {
-  type: 'guardians'
-  guardians: Account[]
-}
-
-type SignerSet = OwnerSignerSet | SessionSignerSet | GuardiansSignerSet
-
-interface UserOperationTransaction {
-  calls: CallInput[]
-  gasLimit?: bigint
-  signers?: SignerSet
-  chain: Chain
-}
+type SignerSet = OwnerSignerSet | SessionSignerSet
 
 export type {
   AccountProviderConfig,
@@ -1599,13 +1541,11 @@ export type {
   ApiKeyAuth,
   ArgPolicyExpression,
   AuthConfig,
-  BundlerConfig,
   Call,
   CalldataInput,
   CallInput,
   CallResolveContext,
   ChainSessionConfig,
-  ClosePerpRequest,
   CrossChainPermissionInput,
   CrossChainPermit,
   CrossChainSettlementLayer,
@@ -1620,22 +1560,16 @@ export type {
   EvmReceiverAccountConfig,
   FallbackAction,
   FromLeg,
-  GuardiansSignerSet,
   HcaAccount,
-  HyperCoreOptions,
-  HyperliquidConfig,
-  JwtAuth,
   KernelAccount,
   LazyCallInput,
   ModuleInput,
   ModuleType,
   MultiFactorValidatorConfig,
   NexusAccount,
-  OpenPerpRequest,
   OwnableValidatorConfig,
   OwnerSet,
   ParamConstraint,
-  PaymasterConfig,
   PerChainSessionSignerSet,
   Permission,
   PermissionFunctionConfig,
@@ -1675,6 +1609,5 @@ export type {
   TokenSymbol,
   ToLeg,
   UniversalActionPolicyParamCondition,
-  UserOperationTransaction,
   WebauthnValidatorConfig,
 }

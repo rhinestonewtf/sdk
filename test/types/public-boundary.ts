@@ -20,9 +20,7 @@ import {
   type SessionSigning,
   type SessionSigningContent,
   type SignerSet,
-  type UserOperationResult,
 } from '../../src/index'
-import * as jwtServer from '../../src/jwt-server/index'
 import * as passkeySigning from '../../src/signing/passkeys'
 import * as smartSessions from '../../src/smart-sessions/index'
 import * as solanaEntry from '../../src/solana/index'
@@ -49,18 +47,7 @@ new RhinestoneSDK({
 new RhinestoneSDK({
   auth: { mode: 'apiKey', apiKey: 'api-key' },
   provider: { type: 'custom', urls: { [mainnet.id]: 'https://rpc.example' } },
-  bundler: { type: 'custom', url: 'https://bundler.example' },
-  paymaster: {
-    type: 'custom',
-    url: { [mainnet.id]: 'https://paymaster.example' },
-  },
   headers: { 'x-sdk-consumer': 'type-test' },
-})
-new RhinestoneSDK({
-  auth: {
-    mode: 'experimental_jwt',
-    accessToken: async () => 'access-token',
-  },
 })
 
 declare const account: RhinestoneAccount
@@ -92,15 +79,9 @@ const typedDataSignature: Promise<Hex> = account.signTypedData(
   mainnet,
   ownerSigners,
 )
-const userOperation: Promise<UserOperationResult> = account.sendUserOperation({
-  chain: mainnet,
-  calls: [{ to: recipient }],
-  signers: ownerSigners,
-})
 
 void messageSignature
 void typedDataSignature
-void userOperation
 void registryFreeMfaConfig
 void actions
 void ecdsaActions
@@ -108,7 +89,6 @@ void mfaActions
 void passkeyActions
 void sessionActions
 void errors
-void jwtServer
 void passkeySigning
 void smartSessions
 void evm

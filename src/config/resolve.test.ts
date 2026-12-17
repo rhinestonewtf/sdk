@@ -1,7 +1,7 @@
 import fc from 'fast-check'
 import { encodeAbiParameters, toHex } from 'viem'
 import { privateKeyToAccount } from 'viem/accounts'
-import { describe, expect, test, vi } from 'vitest'
+import { describe, expect, test } from 'vitest'
 import { passkeyAccount } from '../../test/consts'
 import { propertyParameters } from '../../test/utils/property'
 import type { AccountInput } from '../accounts/types'
@@ -147,13 +147,12 @@ describe('SDK config resolution', () => {
   })
 
   test('resolves SDK defaults and preserves opaque references', () => {
-    const getToken = vi.fn(async () => 'token')
     const urls = { 1: 'https://rpc.test' }
     const headers = { 'x-test': 'value' }
     const input: SdkConstructionInput = {
       auth: {
-        mode: 'experimental_jwt',
-        accessToken: getToken,
+        mode: 'apiKey',
+        apiKey: 'offline',
       },
       provider: { type: 'custom', urls },
       headers,
@@ -168,14 +167,11 @@ describe('SDK config resolution', () => {
       provider: { kind: 'custom', urls },
       headers,
     })
-    expect(resolved.auth.kind).toBe('jwt')
-    if (resolved.auth.kind !== 'jwt') throw new Error('Expected JWT auth')
-    expect(resolved.auth.accessToken).toBe(getToken)
+    expect(resolved.auth).toEqual({ kind: 'api-key', apiKey: 'offline' })
     expect(resolved.provider.kind === 'custom' && resolved.provider.urls).toBe(
       urls,
     )
     expect(resolved.headers).toBe(headers)
-    expect(getToken).not.toHaveBeenCalled()
   })
 
   test('records custom semantic defaults for staged account materialization', () => {
@@ -274,8 +270,6 @@ describe('SDK config resolution', () => {
       auth: { mode: 'apiKey' as const, apiKey: 'test' },
       endpointUrl: 'https://orchestrator.test',
       provider: { type: 'custom', urls: { 1: 'https://rpc.test' } },
-      bundler: { type: 'pimlico', apiKey: 'bundler' },
-      paymaster: { type: 'custom', url: { 1: 'https://paymaster.test' } },
       useDevContracts: true,
       headers: { 'x-test': 'value' },
     })
@@ -305,8 +299,6 @@ describe('SDK config resolution', () => {
         environment: sdk.environment,
         auth: sdk.auth.kind,
         provider: sdk.provider.kind,
-        bundler: sdk.bundler?.kind,
-        paymaster: sdk.paymaster?.kind,
       },
       account: {
         profile: account.profile,
@@ -337,8 +329,6 @@ describe('SDK config resolution', () => {
         environment: 'development',
         auth: 'api-key',
         provider: 'custom',
-        bundler: 'pimlico',
-        paymaster: 'custom',
       },
       account: {
         profile: 'current-v2',
@@ -677,9 +667,8 @@ describe('config resolution properties', () => {
   })
 
   test('preserves opaque identities without invoking them', () => {
-    const getToken = vi.fn(async () => 'token')
     const sdkInput: SdkConstructionInput = {
-      auth: { mode: 'experimental_jwt', accessToken: getToken },
+      auth: { mode: 'apiKey', apiKey: 'offline' },
       provider: { type: 'custom', urls: { 1: 'https://rpc.test' } },
     }
     const sdk = resolveSdkConfig(sdkInput)
@@ -690,7 +679,6 @@ describe('config resolution properties', () => {
     }
     const account = resolveAccountConfig(sdk, accountInput)
 
-    expect(sdk.auth.kind === 'jwt' && sdk.auth.accessToken).toBe(getToken)
     expect(
       account.owners?.kind !== 'multi-factor'
         ? account.owners?.owners[0]?.account
@@ -704,7 +692,6 @@ describe('config resolution properties', () => {
       additionalContext: { source: 'omitted' },
     })
     expect(account.modules).not.toBe(accountInput.modules)
-    expect(getToken).not.toHaveBeenCalled()
   })
 })
 
@@ -733,9 +720,6 @@ describe('account invocation materialization', () => {
     }
     compatibility.headers = { replacement: 'true' }
     compatibility.endpointUrl = 'https://replacement-orchestrator.test'
-    compatibility.hyperliquid = {
-      apiUrl: 'https://replacement-hyperliquid.test',
-    }
     compatibility.useDevContracts = true
     compatibility.owners = {
       type: 'ecdsa',
@@ -764,10 +748,6 @@ describe('account invocation materialization', () => {
         urls: compatibility.provider.urls,
       },
       headers: compatibility.headers,
-      // Read off the compatibility object like every other SDK-scoped option,
-      // not off the instance it was captured from — otherwise a per-account
-      // replacement is typed but silently ignored.
-      hyperliquid: compatibility.hyperliquid,
     })
     expect(context.account.profile).toBe('current-v2')
     expect(
@@ -779,7 +759,7 @@ describe('account invocation materialization', () => {
     expect(context.account.sessions.environment).toBe('development')
   })
 
-  test('reapplies omitted SDK defaults and current service replacements', () => {
+  test('reapplies omitted SDK defaults', () => {
     const sdkInput = {
       auth: { mode: 'apiKey' as const, apiKey: 'test' },
     } satisfies SdkConstructionInput
@@ -788,11 +768,6 @@ describe('account invocation materialization', () => {
       { owners: { type: 'ecdsa', accounts: [accountA] } },
       captureLegacySdkConfig(sdkInput, {}),
     )
-    compatibility.bundler = { type: 'biconomy', apiKey: 'bundler' }
-    compatibility.paymaster = {
-      type: 'custom',
-      url: 'https://paymaster.test',
-    }
 
     const context = materializeAccountInvocationContext(
       sdk,
@@ -804,8 +779,6 @@ describe('account invocation materialization', () => {
       environment: 'production',
       orchestratorUrl: 'https://v1.orchestrator.rhinestone.dev',
       provider: { kind: 'public' },
-      bundler: { kind: 'biconomy', apiKey: 'bundler' },
-      paymaster: { kind: 'custom', urls: 'https://paymaster.test' },
       headers: {},
     })
   })

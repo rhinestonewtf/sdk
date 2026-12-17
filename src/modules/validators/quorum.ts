@@ -136,7 +136,6 @@ function hashQuorumMerklePair(left: Hex, right: Hex): Hex {
     : keccak256(concat([right, left]))
 }
 const MAX_SIGNATURE_LENGTH = 65_535
-const QUORUM_MOCK_SIGNATURE = `0x${'00'.repeat(64)}1b` as const
 
 /** Resolve Quorum Signer installation data from a weighted owner definition. */
 export function resolveQuorumValidator(
@@ -270,25 +269,6 @@ export function encodeQuorumWeightedSignatures(input: {
   >[]
 }): Hex {
   return encodeSelectedQuorumSignatures(input)
-}
-
-/** Build a structurally valid maximum-cost signature for bundler gas estimation. */
-export function encodeQuorumMockSignature(
-  definition: AtomicValidatorDefinition,
-): Hex {
-  if (definition.kind !== 'quorum') {
-    throw new Error('Quorum mock signature requires a quorum validator')
-  }
-  const owners = resolveOwners(definition)
-  validateQuorumConfig(owners, requireThresholdWeight(definition))
-  return concat([
-    '0x00',
-    encodeQuorumEntries(
-      owners
-        .map(({ signer }) => ({ signer, signature: QUORUM_MOCK_SIGNATURE }))
-        .sort((left, right) => compareAddresses(left.signer, right.signer)),
-    ),
-  ])
 }
 
 function encodeQuorumEntries(

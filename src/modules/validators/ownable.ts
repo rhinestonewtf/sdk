@@ -16,9 +16,6 @@ export const OWNABLE_V0_VALIDATOR_ADDRESS =
 export const OWNABLE_BETA_VALIDATOR_ADDRESS =
   '0x0000000000e9e6e96bcaa3c113187cdb7e38aed9' as const
 
-export const ECDSA_MOCK_SIGNATURE =
-  '0x81d4b4981670cb18f99f0b4a66446df1bf5b204d24cfcb659bf38ba27a4359b5711649ec2423c5e1247245eba2964679b6a1dbb85c992ae40b9b00c6935b02ff1b' as const
-
 function moduleAddress(definition: AtomicValidatorDefinition) {
   return definition.module.source === 'explicit'
     ? definition.module.address
@@ -88,10 +85,6 @@ export function resolveOwnableStatelessData(
     owners: ownableDefinitionOwners(definition),
     threshold: definition.threshold,
   })
-}
-
-export function encodeOwnableMockSignature(ownerCount: number): Hex {
-  return concat(Array.from({ length: ownerCount }, () => ECDSA_MOCK_SIGNATURE))
 }
 
 export function encodeEcdsaValidatorContribution(input: {

@@ -20,7 +20,6 @@ import {
   SAFE_NONCE_DEFAULTS,
   selectedValue,
 } from '../deployment'
-import { encodeErc7579Calls } from '../erc7579-calls'
 import type { AccountConstruction } from '../types'
 import {
   canonicalOwnerAddresses,
@@ -215,11 +214,6 @@ export function createSafeAdapter(
   return {
     account: construction.account,
     capabilities: {
-      modular: true,
-      supportsDeployment: true,
-      supportsUserOperations: true,
-      supportsEip7702Adoption: false,
-      supportsSmartSessions: true,
       signatureEnvelope: { kind: 'safe', validator },
     },
     getIdentity: (input) => ({
@@ -228,7 +222,6 @@ export function createSafeAdapter(
     }),
     getDeploymentPlan: (input) =>
       deploymentPlan(input.chain, safeMaterial(input), input.deployed),
-    encodeCalls: encodeErc7579Calls,
     encodeModuleInstallation: (module) => [encodeInstallModule(module)],
     encodeModuleUninstallation: encodeUninstallModule,
     encodeSignatureEnvelope: ({ envelope, validatorContribution }) => {

@@ -67,11 +67,8 @@ describe('legacy account config compatibility', () => {
       '_authProvider',
       'endpointUrl',
       'provider',
-      'bundler',
-      'paymaster',
       'useDevContracts',
       'headers',
-      'hyperliquid',
     ])
     expect(Object.keys(compatibilityConfig)).toEqual(Object.keys(publicConfig))
   })
@@ -83,11 +80,8 @@ describe('legacy account config compatibility', () => {
       authProvider: {},
       endpointUrl: undefined,
       provider: undefined,
-      bundler: undefined,
-      paymaster: undefined,
       useDevContracts: undefined,
       headers: undefined,
-      hyperliquid: undefined,
     })
 
     accountInput.owners = { type: 'ecdsa', accounts: [accountB] }
