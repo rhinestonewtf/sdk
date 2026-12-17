@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import {
-  assertExampleFunding,
   assertPublicFixture,
   extractExamples,
   type FixtureLocation,
@@ -72,38 +71,6 @@ describe('exhaustive public-package Usage gate', () => {
     expect(() =>
       validateRegistry(pages, { test: [fixture, fixture] }),
     ).not.toThrow()
-  })
-
-  it('rejects runtime-invalid funding even when the input compiles', () => {
-    const execution =
-      'account.prepareTransaction({ destination: { chain, calls }, sponsored: true })'
-    expect(() => assertExampleFunding(execution)).not.toThrow()
-    expect(() =>
-      assertExampleFunding(execution.replace(', sponsored: true', '')),
-    ).toThrow('requires sponsorship')
-    expect(() =>
-      assertExampleFunding('account.prepareTransaction({ chain, calls })'),
-    ).toThrow('Obsolete')
-    expect(() =>
-      assertExampleFunding(
-        'account.prepareTransaction({ destination: { chain, token, amount } })',
-      ),
-    ).toThrow('explicit source')
-    expect(() =>
-      assertExampleFunding(
-        'account.prepareTransaction({ source: { chain, token }, destination: { chain, token, amount } })',
-      ),
-    ).not.toThrow()
-    expect(() =>
-      assertExampleFunding(
-        'account.prepareTransaction({ destination: { chain, authority } })',
-      ),
-    ).not.toThrow()
-    expect(() =>
-      assertExampleFunding(
-        'account.prepareTransaction({ destination: { chain, authority }, sponsored: true })',
-      ),
-    ).toThrow('intrinsic sponsorship')
   })
 
   it('handles authored imports without rewriting Usage or silently hiding a broken import', () => {

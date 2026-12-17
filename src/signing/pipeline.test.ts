@@ -9,6 +9,7 @@ import { EoaSigningNotSupportedError } from '../accounts/error'
 import { wrapKernelMessageHash } from '../accounts/kernel-signing'
 import type { AccountDefinition } from '../accounts/types'
 import { getQuorumSignableHash } from '../modules/validators/quorum'
+import { assembleAccountSignature } from './assemble'
 import type { SigningContext } from './context'
 import {
   type AuthorizationListPlanInput,
@@ -18,7 +19,7 @@ import {
   signAuthorizationList,
   signNexusEip7702Init,
 } from './eip7702'
-import { assembleMessageStage, signAccountMessage } from './message'
+import { signAccountMessage } from './message'
 import {
   createSessionEnableSigningPlan,
   signSessionEnablement,
@@ -34,10 +35,7 @@ import type {
   SignerReference,
   SigningCheckpointPort,
 } from './types'
-import {
-  createUserOperationSigningPlan,
-  signUserOperationPayload,
-} from './user-operation'
+import { signUserOperationPayload } from './user-operation'
 
 const chain = { kind: 'evm' as const, id: 1, caip2: 'eip155:1' as const }
 const account = '0x1111111111111111111111111111111111111111' as const
@@ -132,7 +130,6 @@ function signingContext(): SigningContext {
       supportsUserOperations: true,
       supportsEip7702Adoption: false,
       supportsSmartSessions: true,
-      supportsOriginSignatureReuse: true,
       signatureEnvelope: { kind: 'nexus', validator },
     },
     validator: {
@@ -151,11 +148,7 @@ function signingContext(): SigningContext {
         purpose: 'erc1271',
       },
       payloadKinds: ['message', 'typed-data', 'intent', 'user-operation'],
-      signatureModes: ['owner'],
       signerTopology: 'single',
-      supportsIndependentSigning: true,
-      supportsOriginReuse: true,
-      supportsMockSignature: true,
       supportsEip712: true,
       recoveryEncoding: 'validator-offset-4',
       contributionCodec: codec,
@@ -371,6 +364,16 @@ describe('direct rewritten signing pipelines', () => {
       chain,
       context: startaleK1Context('1.0.1'),
     })
+    expect(() =>
+      resolveAccountTypedDataSigning({
+        typedData,
+        chain,
+        context: {
+          ...startaleK1Context('1.0.1'),
+          accountCapabilities: context.accountCapabilities,
+        },
+      }),
+    ).toThrow('Expected Startale signature envelope')
     expect(startaleK1).toMatchObject({
       material: { kind: 'message' },
       payloadKind: 'message',
@@ -473,67 +476,6 @@ describe('direct rewritten signing pipelines', () => {
         ),
       },
     })
-  })
-
-  test('refuses a multi-chain payload where the chain is bound into the hash', () => {
-    // `MultiChainOps` can be one signature over legs on several chains, and a
-    // quorum validator hashes `chain.id` into what the signer signs. Signing it
-    // against the leg being resolved yields a signature that validates there
-    // and fails on the rest — on chain, after the user has approved.
-    const context = signingContext()
-    if (context.validator.kind === 'multi-factor') {
-      throw new Error('Expected atomic validator')
-    }
-    const quorumContext: SigningContext = {
-      ...context,
-      validator: { ...context.validator, kind: 'quorum', thresholdWeight: 1n },
-      validatorCapabilities: {
-        ...context.validatorCapabilities,
-        compatibilityKey: {
-          ...context.validatorCapabilities.compatibilityKey,
-          validatorKind: 'quorum',
-        },
-      },
-    }
-
-    expect(() =>
-      resolveAccountTypedDataSigning({
-        typedData,
-        chain,
-        context: quorumContext,
-        spansMultipleChains: true,
-      }),
-    ).toThrow(/quorum validator/u)
-
-    // The same payload is fine wherever nothing chain-specific wraps it.
-    expect(
-      resolveAccountTypedDataSigning({
-        typedData,
-        chain,
-        context,
-        spansMultipleChains: true,
-      }),
-    ).toBeDefined()
-
-    // And so are same-chain legs under quorum: a chainless domain does not mean
-    // the leaves span chains, and one chain-bound hash covers all of them.
-    expect(
-      resolveAccountTypedDataSigning({
-        typedData,
-        chain,
-        context: quorumContext,
-        spansMultipleChains: false,
-      }),
-    ).toMatchObject({ payloadKind: 'message' })
-
-    // And a per-leg payload still signs under quorum.
-    expect(
-      resolveAccountTypedDataSigning({
-        typedData,
-        chain,
-        context: quorumContext,
-      }),
-    ).toMatchObject({ payloadKind: 'message' })
   })
 
   test('supports direct typed-data and deployless typed-data routes', async () => {
@@ -639,24 +581,13 @@ describe('direct rewritten signing pipelines', () => {
     })
   })
 
-  test('guards message assembly against artifacts the plan cannot produce', () => {
-    // Plan validation rejects both shapes upstream, so the stage is synthesized
-    // here to pin the assembler's own invariants.
-    const assemblyInput = (artifacts: unknown[]) =>
-      ({ stagePlan: { artifacts } }) as unknown as Parameters<
-        typeof assembleMessageStage
-      >[0]
-    expect(() =>
-      assembleMessageStage(assemblyInput([]), signingContext()),
-    ).toThrow('Message plan has no artifact')
-    expect(() =>
-      assembleMessageStage(
-        assemblyInput([
-          { id: 'message-signature', erc7739: { kind: 'wrap-typed-data' } },
-        ]),
-        signingContext(),
-      ),
-    ).toThrow('ERC-7739 is not a message-signing operation')
+  test('rejects an account signing stage without an artifact', () => {
+    const input = { stagePlan: { artifacts: [] } } as unknown as Parameters<
+      typeof assembleAccountSignature
+    >[0]
+    expect(() => assembleAccountSignature(input, signingContext())).toThrow(
+      'Signing plan has no artifact',
+    )
   })
 
   test('attributes artifact assembly failures to their exact step', async () => {
@@ -809,12 +740,24 @@ describe('direct rewritten signing pipelines', () => {
       validator,
       codec,
     }
-    expect(
-      createUserOperationSigningPlan({
+    const nested = await signUserOperationPayload({
+      signerInvoker: signerInvoker(),
+      checkpoints: noReads,
+      planInput: {
         hash: `0x${'55'.repeat(32)}`,
         chain,
         ...topology,
-        tasks: [task('ecdsa-sign-message')],
+        tasks: [
+          {
+            ...task('ecdsa-sign-message'),
+            contribution: {
+              kind: 'ecdsa',
+              ownerId: 'owner/a',
+              encoding: 'raw-signer',
+              factorId: factor.id,
+            },
+          },
+        ],
         validatorCodec: {
           kind: 'nested-threshold',
           validator: codec.validator,
@@ -822,8 +765,9 @@ describe('direct rewritten signing pipelines', () => {
           threshold: 1,
         },
         validatorFactors: [factor],
-      }).stages[0].artifacts[0].validatorFactors,
-    ).toEqual([factor])
+      },
+    })
+    expect(nested.signature).toContain('44'.repeat(64))
     expect(
       createSessionEnableSigningPlan({
         typedData,

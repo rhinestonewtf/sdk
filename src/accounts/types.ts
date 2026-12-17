@@ -150,7 +150,6 @@ export interface AccountCapabilities {
   readonly supportsUserOperations: boolean
   readonly supportsEip7702Adoption: boolean
   readonly supportsSmartSessions: boolean
-  readonly supportsOriginSignatureReuse: boolean
   readonly signatureEnvelope: AccountSignatureEnvelope
 }
 

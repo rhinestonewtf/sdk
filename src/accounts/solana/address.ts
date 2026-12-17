@@ -158,15 +158,6 @@ const MANAGED_SWIG_NAMESPACES = {
   production: 'prod-v1',
 } as const
 
-type ManagedSwigNamespace =
-  (typeof MANAGED_SWIG_NAMESPACES)[keyof typeof MANAGED_SWIG_NAMESPACES]
-
-function isManagedSwigNamespace(value: unknown): value is ManagedSwigNamespace {
-  return Object.values(MANAGED_SWIG_NAMESPACES).includes(
-    value as ManagedSwigNamespace,
-  )
-}
-
 function swigId(namespace: SwigNamespace, evmAccount: Address): Uint8Array {
   if (!isAddress(evmAccount, { strict: false })) {
     throw new TypeError(`Invalid EVM account address: ${evmAccount}`)
@@ -272,11 +263,9 @@ function locateSwig(
  * Mints a fresh, random Swig id and the addresses it derives, for an owner
  * that needs a Swig other than the one the SDK derives from its key.
  *
- * Persist `id` together with `swig`: configure the account with
- * `solana: { swig, owner }`, and pass the id to
- * `account.deploy('solana', solanaChain, { swigId: id })`
- * to create it. The id cannot be recovered from the addresses, so a lost id
- * leaves the Swig uncreatable; mint a new one instead.
+ * Persist `id` together with `swig`. Creating the Swig requires the ID,
+ * which cannot be recovered from its addresses. Configure an existing Swig
+ * with `solana: { swig, owner }`.
  *
  * @returns The 32-byte Swig `id` as hex, the Swig state account `swig`, and
  * the asset-holding `wallet` that receives funds.
@@ -298,13 +287,7 @@ function createSolanaSwigId(): {
   return { id: bytesToHex(id), swig: location.swig, wallet: location.wallet }
 }
 
-export type {
-  ManagedSwigNamespace,
-  ProgramAddress,
-  SwigIdLocation,
-  SwigLocation,
-  SwigNamespace,
-}
+export type { ProgramAddress, SwigIdLocation, SwigLocation, SwigNamespace }
 export {
   MANAGED_SWIG_NAMESPACES,
   SWIG_PROGRAM_ADDRESS,
@@ -312,7 +295,6 @@ export {
   createProgramAddress,
   createSolanaSwigId,
   findProgramAddress,
-  isManagedSwigNamespace,
   locateReservedSwig,
   locateSwig,
   locateSwigById,

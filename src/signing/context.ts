@@ -2,8 +2,10 @@ import { type Hex, isAddressEqual } from 'viem'
 import type { AccountAdapter, AccountRuntime } from '../accounts/adapter'
 import type { AccountCapabilities, AccountIdentity } from '../accounts/types'
 import { getValidatorCapabilities } from '../modules/validators/capabilities'
+import { defineValidator } from '../modules/validators/definition'
 import { resolveValidator } from '../modules/validators/resolve'
 import { ecdsaSignerId } from '../modules/validators/signer-id'
+import type { Session } from '../modules/validators/smart-sessions/types'
 import type {
   ResolvedValidatorDefinition,
   ValidatorCapabilities,
@@ -18,7 +20,15 @@ import type {
   OwnerSignerSelection,
   SignerInvocationPort,
   SignerReference,
+  SigningCheckpointPort,
 } from './types'
+
+export interface SigningDependencies {
+  readonly signerInvoker: (
+    validator?: ResolvedValidatorDefinition,
+  ) => SignerInvocationPort
+  readonly checkpoints: SigningCheckpointPort
+}
 
 export interface SigningContext {
   readonly account: AccountIdentity
@@ -92,7 +102,6 @@ export function createAccountSigningContext(input: {
       module,
       input.runtime.construction.account.kind,
       input.purpose,
-      input.runtime.adapter.capabilities.supportsOriginSignatureReuse,
     ),
     effectiveSigners: topology.effectiveSelection,
     signerReferences,
@@ -125,6 +134,23 @@ export function getSigningValidatorCodec(
   }
 }
 
+export function sessionOwnerSelection(session: Session): OwnerSignerSelection {
+  const validator = defineValidator(session.owners, 'smart-session-validator')
+  return {
+    kind: 'owner',
+    validator,
+    signerIds: validatorOwners(validator).map(({ signerId }) => signerId),
+  }
+}
+
+export function getSessionSignerCodec(context: SigningContext) {
+  const codec = getSigningValidatorCodec(context)
+  if (codec.kind === 'smart-session') {
+    throw new Error('A Smart Session owner cannot use a session validator')
+  }
+  return codec
+}
+
 export function getSigningValidatorFactors(
   context: SigningContext,
   payloadKind?: 'message' | 'typed-data',
@@ -137,7 +163,6 @@ export function getSigningValidatorFactors(
       module,
       context.account.definition.kind,
       context.validatorCapabilities.compatibilityKey.purpose,
-      context.accountCapabilities.supportsOriginSignatureReuse,
     ).contributionCodec
     const normalizedCodec =
       payloadKind === 'typed-data' && codec.kind === 'ordered-threshold'

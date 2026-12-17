@@ -6,8 +6,6 @@ import {
   hashTypedData,
   hexToBigInt,
   isAddressEqual,
-  keccak256,
-  stringToHex,
   type TypedDataDefinition,
 } from 'viem'
 import type { AccountRuntime, AccountRuntimePort } from '../accounts/adapter'
@@ -37,21 +35,9 @@ import {
   SMART_SESSIONS_FALLBACK_TARGET_FLAG,
   SMART_SESSIONS_FALLBACK_TARGET_SELECTOR_FLAG,
 } from '../modules/validators/smart-sessions/resolve'
-import type {
-  ResolvedSessionSignerSet,
-  Session,
-  SessionEnableData,
-} from '../modules/validators/smart-sessions/types'
-import {
-  intentSigningTopology,
-  signIntentAuthorizations,
-} from '../signing/intent-plans/authorizations'
-import { readSessionEnabled } from '../signing/intent-plans/session'
-import type { IntentSigningInput } from '../signing/intent-plans/types'
-import type {
-  SignerInvocationPort,
-  SigningCheckpointPort,
-} from '../signing/types'
+import type { Session } from '../modules/validators/smart-sessions/types'
+import type { SigningDependencies } from '../signing/context'
+import { type ExecutionGrant, signExecutionDigest } from '../signing/execution'
 
 type Environment = 'production' | 'development'
 
@@ -62,39 +48,36 @@ const INTENT_ID_DIGIT: Readonly<Record<Environment, number>> = {
 
 const DEFAULT_EXPIRY_SECONDS = 120
 
-const ARTIFACT_ID = 'operation'
-
-export interface IntentExecutorOperationContext {
+interface OperationReads {
   readonly account: AccountRuntimePort
+  readonly isSessionEnabled: (
+    runtime: AccountRuntime,
+    session: Session,
+  ) => Promise<boolean>
   readonly isModuleInstalled: (
     runtime: AccountRuntime,
     module: ResolvedModule,
   ) => Promise<boolean>
-  readonly signerInvoker: SignerInvocationPort
-  readonly checkpoints: SigningCheckpointPort
   readonly clock: { readonly now: () => number }
   readonly randomBytes?: (size: number) => Uint8Array
 }
+
+export type IntentExecutorOperationContext = OperationReads &
+  SigningDependencies
 
 export interface IntentExecutorOperationInput {
   readonly chain: EvmChainReference
   readonly calls: readonly Call[]
   readonly expires?: number
-  readonly grant?: {
-    readonly session: Session
-    readonly enableData?: SessionEnableData
-  }
+  readonly grant?: ExecutionGrant
 }
 
 export interface PreparedIntentExecutorOperation {
-  readonly intentId: bigint
   readonly chain: EvmChainReference
   readonly operation: IntentExecutorOperation
   readonly typedData: TypedDataDefinition
   readonly digest: Hex
-  readonly signing: IntentSigningInput
-  readonly resolvedSessions?: Readonly<Record<number, ResolvedSessionSignerSet>>
-  readonly sessionEnvironment?: Environment
+  readonly grant?: ExecutionGrant
 }
 
 export interface IntentExecutorLegCall {
@@ -103,7 +86,7 @@ export interface IntentExecutorLegCall {
 }
 
 export async function prepareIntentExecutorOperation(
-  context: IntentExecutorOperationContext,
+  context: OperationReads,
   input: IntentExecutorOperationInput,
 ): Promise<PreparedIntentExecutorOperation> {
   const calls = operationCalls(input)
@@ -111,8 +94,12 @@ export async function prepareIntentExecutorOperation(
   const intentExecutor = await requireIntentExecutor(context, runtime)
   const environment = runtime.construction.sessions.environment
   const expires = operationExpiry(input, environment, context.clock.now())
-  const grant = await resolveOperationGrant(context, input, runtime)
-  const sessions = grant ? { [input.chain.id]: grant } : undefined
+  const grant = await resolveOperationGrant(
+    context,
+    runtime,
+    input.grant,
+    'prepare',
+  )
   const intentId = createIntentId(environment, context.randomBytes)
   const operation: IntentExecutorOperation = {
     chainId: input.chain.id,
@@ -124,24 +111,12 @@ export async function prepareIntentExecutorOperation(
     ...(expires === undefined ? {} : { expires }),
   }
   const typedData = getSingleChainOpsTypedData(operation)
-  const digest = hashTypedData(typedData)
   return {
-    intentId,
     chain: input.chain,
     operation,
     typedData,
-    digest,
-    signing: operationSigningInput({
-      runtime,
-      chain: input.chain,
-      intentId,
-      typedData,
-      digest,
-      sessions,
-    }),
-    ...(sessions
-      ? { resolvedSessions: sessions, sessionEnvironment: environment }
-      : {}),
+    digest: hashTypedData(typedData),
+    ...(grant ? { grant } : {}),
   }
 }
 
@@ -159,23 +134,12 @@ export async function signIntentExecutorOperation(
       'The signing account changed. Prepare the execution again.',
     )
   }
-  const grant = prepared.resolvedSessions?.[prepared.chain.id]
-  if (grant) {
-    assertSessionAuthority(grant.session)
-    if (
-      !grant.enableData &&
-      !(await readSessionEnabled(
-        context.checkpoints,
-        runtime,
-        prepared.chain,
-        grant.session.permissionId,
-      ))
-    ) {
-      throw new UnsupportedAccountCapabilityError(
-        'The session is no longer enabled. Prepare the execution with a valid grant.',
-      )
-    }
-  }
+  const grant = await resolveOperationGrant(
+    context,
+    runtime,
+    prepared.grant,
+    'sign',
+  )
   const now = Math.floor(context.clock.now() / 1000)
   if (
     prepared.operation.expires !== undefined &&
@@ -188,18 +152,7 @@ export async function signIntentExecutorOperation(
       reason: 'invalid',
     })
   }
-  const { outputs } = await signIntentAuthorizations(context, prepared)
-  const signature = outputs[ARTIFACT_ID]
-  if (typeof signature !== 'string') {
-    throw new Error('IntentExecutor operation signature is missing')
-  }
-  return intentExecutorLegCall(prepared, signature)
-}
-
-export function intentExecutorLegCall(
-  prepared: Pick<PreparedIntentExecutorOperation, 'operation'>,
-  signature: Hex,
-): IntentExecutorLegCall {
+  const signature = await signExecutionDigest(context, runtime, prepared, grant)
   return {
     to: prepared.operation.intentExecutor,
     data: encodeIntentExecutorCall(prepared.operation, signature),
@@ -220,7 +173,7 @@ export function createIntentId(
 }
 
 async function requireIntentExecutor(
-  context: IntentExecutorOperationContext,
+  context: OperationReads,
   runtime: AccountRuntime,
 ): Promise<Address> {
   const { construction, adapter, identity } = runtime
@@ -335,80 +288,25 @@ function operationExpiry(
 }
 
 async function resolveOperationGrant(
-  context: Pick<IntentExecutorOperationContext, 'checkpoints'>,
-  input: IntentExecutorOperationInput,
+  context: OperationReads,
   runtime: AccountRuntime,
-): Promise<ResolvedSessionSignerSet | undefined> {
-  if (!input.grant) return undefined
-  const { session, enableData } = input.grant
-  if (session.chain.id !== input.chain.id) {
+  grant: ExecutionGrant | undefined,
+  step: 'prepare' | 'sign',
+): Promise<ExecutionGrant | undefined> {
+  if (!grant) return undefined
+  const { session, enableData } = grant
+  const { chain } = runtime.construction
+  if (session.chain.id !== chain.id) {
     throw new UnsupportedAccountCapabilityError(
-      `Supply a Smart Session grant for chain ${input.chain.id}.`,
+      `Supply a Smart Session grant for chain ${chain.id}.`,
     )
   }
   assertSessionAuthority(session)
-  const enabled = await readSessionEnabled(
-    context.checkpoints,
-    runtime,
-    input.chain,
-    session.permissionId,
+  if (await context.isSessionEnabled(runtime, session)) return { session }
+  if (enableData) return { session, enableData }
+  throw new UnsupportedAccountCapabilityError(
+    step === 'prepare'
+      ? `The Smart Session is not enabled on chain ${chain.id}. Supply its enable data or enable the grant first.`
+      : 'The session is no longer enabled. Prepare the execution with a valid grant.',
   )
-  if (!enabled && !enableData) {
-    throw new UnsupportedAccountCapabilityError(
-      `The Smart Session is not enabled on chain ${input.chain.id}. Supply its enable data or enable the grant first.`,
-    )
-  }
-  return {
-    kind: 'smart-session',
-    session,
-    verifyExecutions: true,
-    ...(!enabled && enableData ? { enableData } : {}),
-  }
-}
-
-function operationSigningInput(input: {
-  readonly runtime: AccountRuntime
-  readonly chain: EvmChainReference
-  readonly intentId: bigint
-  readonly typedData: TypedDataDefinition
-  readonly digest: Hex
-  readonly sessions?: Readonly<Record<number, ResolvedSessionSignerSet>>
-}): IntentSigningInput {
-  const payload = {
-    id: input.digest,
-    chain: input.chain,
-    typedData: input.typedData,
-    usage: 'intent-destination' as const,
-  }
-  const independent = !input.sessions
-  return {
-    id: keccak256(stringToHex(input.intentId.toString())),
-    preparedSignatureMode: input.sessions
-      ? 'session-with-execution-verification'
-      : 'default',
-    ...intentSigningTopology(input.runtime, input.sessions),
-    requests: [
-      {
-        kind: 'eip712',
-        index: 0,
-        purpose: 'destinationAuthorization',
-        artifactId: ARTIFACT_ID,
-        signatureFormat: 'account',
-        payload,
-        validationChain: input.chain,
-        shape: 'hex',
-        exposedForIndependentSigning: independent,
-      },
-    ],
-    artifacts: [
-      {
-        id: ARTIFACT_ID,
-        usage: payload.usage,
-        payloadId: payload.id,
-        cardinality: 'one',
-        shape: 'hex',
-        exposedForIndependentSigning: independent,
-      },
-    ],
-  }
 }

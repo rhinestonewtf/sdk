@@ -16,14 +16,7 @@ export {
   tronMainnet,
 }
 
-export type {
-  EvmDeployOptions,
-  EvmSetupOptions,
-  ManagedTransactionAccount,
-  RhinestoneAccount,
-  RhinestoneAccountBase,
-  SignedIntentData,
-} from './api/account'
+export type { RhinestoneAccount, RhinestoneAccountBase } from './api/account'
 export type {
   DestinationChain,
   HyperCoreChain,
@@ -35,9 +28,7 @@ export type {
 export type {
   AppFeeBalances,
   AppFeeRate,
-  BridgeFill,
   Caip2ChainId,
-  FailureReason,
   HyperCoreAction,
   HyperCoreBatchModifyAction,
   HyperCoreCancelAction,
@@ -49,48 +40,17 @@ export type {
   HyperCoreTimeInForce,
   HyperCoreUpdateIsolatedMarginAction,
   HyperCoreUpdateLeverageAction,
-  IntentAccountSummary,
-  IntentAccountView,
-  IntentDetails,
-  IntentExecutionOperation,
-  IntentHyperCoreResult,
-  IntentInput,
-  IntentLeg,
-  IntentOnchainOperation,
-  IntentOperationAllocation,
-  IntentOperationGroup,
-  IntentOperationItem,
-  IntentOpStatus,
-  IntentRefund,
-  IntentRequirement,
-  OperationStatus,
-  PlanExecution,
-  PlanLeg,
   Portfolio,
   ProtocolFeeRate,
-  Quote,
-  QuotePlan,
-  SerializedIntentInput,
   SettlementLayer,
   SettlementLayerFilter,
-  SigningAuthority,
-  SigningPayload,
-  SigningProof,
-  SigningRequest,
-  SigningRequestAccount,
-  SigningRequestPurpose,
-  SigningScope,
-  SigningValidity,
   SplitIntentsInput,
   SplitIntentsResult,
   SwapQuoter,
   SwapQuoterFilter,
-  TransactionReference,
-  WebAuthnAssertion,
 } from './clients/orchestrator/public'
 export type {
   AccountProviderConfig,
-  AccountTransaction,
   AccountType,
   BundlerConfig,
   Call,
@@ -127,15 +87,10 @@ export type {
   SessionSigningContent,
   SettlementCoverage,
   SignerSet,
-  SourceCallInput,
-  SourceCallProvidedFunds,
   StableSwapFloor,
   SwapScope,
   TokenSymbol,
   ToLeg,
-  Transaction,
-  TransactionDestination,
-  TransactionSource,
   UniversalActionPolicyParamCondition,
   WebauthnValidatorConfig,
 } from './config/account'
@@ -156,19 +111,6 @@ export type {
   SessionWarningCode,
 } from './modules/validators/smart-sessions/refusals'
 export type { SessionDetailsOptions } from './modules/validators/smart-sessions/types'
-export type {
-  OwnerPasskeySignature,
-  OwnerSignature,
-  OwnerSignatureData,
-  SignAsOwnerOptions,
-} from './signing/types'
-export type {
-  PreparedQuotes,
-  PreparedTransactionData,
-  QuoteSelection,
-  SignedTransactionData,
-  TransactionResult,
-} from './transactions/intents/types'
 export type {
   PreparedUserOperationData,
   SignedUserOperationData,

@@ -51,27 +51,24 @@ describe('reference rendering', () => {
       promise({ type: 'array', elementType: ref('Call') }),
       'await build(input)',
     ],
-  ])(
-    'wraps %s action results in a sponsored v3 destination',
-    (_name, type, calls) => {
-      const snippet = renderer.usageSnippet(entry('build', 'action'), {
-        type,
-        parameters: [parameter('input')],
-      })
-      expect(snippet).toBe(
-        `// Requires sponsorship enabled for your project.\nconst transaction = await account.prepareTransaction({\n  destination: {\n    chain,\n    calls: ${calls},\n  },\n  sponsored: true,\n})`,
-      )
-    },
-  )
+  ])('wraps %s action results in a UserOperation', (_name, type, calls) => {
+    const snippet = renderer.usageSnippet(entry('build', 'action'), {
+      type,
+      parameters: [parameter('input')],
+    })
+    expect(snippet).toBe(
+      `const prepared = await account.prepareUserOperation({\n  chain,\n  calls: ${calls},\n})`,
+    )
+  })
 
   it('preserves the reference pages and applies action policy to wrappers, not recovery helpers', () => {
     const pages = leaves(manifest)
-    expect(pages).toHaveLength(77)
+    expect(pages).toHaveLength(61)
     const actions = pages.filter((page) => page.callStyle === 'action')
     expect(actions).toHaveLength(23)
     for (const action of actions) {
       expect(renderer.usageSnippet(action, { type: ref('Call') })).toContain(
-        'sponsored: true',
+        'account.prepareUserOperation',
       )
     }
     const recovery = pages.filter(
@@ -82,7 +79,7 @@ describe('reference rendering', () => {
     for (const helper of recovery) {
       expect(
         renderer.usageSnippet(helper, { type: promise(ref('Call')) }),
-      ).not.toContain('prepareTransaction')
+      ).not.toContain('prepareUserOperation')
     }
   })
 
@@ -108,49 +105,8 @@ describe('reference rendering', () => {
     ).toBe('read()')
   })
 
-  it('presents ordinary signing first without numeric IDs or merging owner contracts', () => {
-    const owner = {
-      id: 1,
-      parameters: [parameter('preparedTransaction'), parameter('options')],
-      type: promise(ref('OwnerSignature')),
-      comment: comment('Owner contribution.', undefined, 'Only this owner.'),
-    }
-    const ordinary = {
-      id: 999,
-      parameters: [
-        parameter('preparedTransaction'),
-        parameter('options', true),
-      ],
-      type: promise(ref('SignedTransactionData')),
-      comment: comment('Configured signers.', undefined, 'Ready to submit.'),
-    }
-    const page = renderer.renderPage(
-      entry('signTransaction', 'accountMethod'),
-      { signatures: [owner, ordinary] },
-    )
-    const [first, second] = page.split('### Independent owner signing')
-    expect(first).toContain('### Ordinary signing')
-    expect(first).toContain('account.signTransaction(preparedTransaction)')
-    expect(first).toContain('path="options" type="Input">')
-    expect(first).toContain('type="SignedTransactionData"')
-    expect(first).not.toContain('OwnerSignature')
-    expect(second).toContain(
-      'account.signTransaction(preparedTransaction, { owner })',
-    )
-    expect(second).toContain('path="options" type="Input" required>')
-    expect(second).toContain('type="OwnerSignature"')
-    expect(second).not.toContain('SignedTransactionData')
-    expect(page).toContain('Ready to submit.')
-    expect(page).toContain('Only this owner.')
-  })
-
   it('keeps polling inputs and returns correlated even when one signature has no comment', () => {
     const signatures = [
-      {
-        parameters: [{ name: 'result', type: ref('TransactionResult') }],
-        type: promise(ref('TransactionStatus')),
-        comment: comment('Wait for an intent.'),
-      },
       {
         parameters: [{ name: 'result', type: ref('UserOperationResult') }],
         type: promise(ref('UserOperationReceipt')),
@@ -165,16 +121,12 @@ describe('reference rendering', () => {
       { signatures },
     )
     const [polled, execution] = page.split('### Execution receipt')
-    const [intent, userOp] = polled.split('### UserOperation receipt')
-    expect(intent).toContain('### Intent result')
-    expect(intent).toContain('type="TransactionStatus"')
-    expect(intent).not.toContain('UserOperationReceipt')
+    const [, userOp] = polled.split('### UserOperation receipt')
     expect(userOp).toContain('type="UserOperationResult" required')
     expect(userOp).toContain('type="UserOperationReceipt"')
-    expect(userOp).not.toContain('Wait for an intent.')
     expect(execution).toContain('type="SubmittedExecution" required')
     expect(execution).toContain('type="ExecutionReceipt"')
-    expect(page.match(/account.waitForExecution\(result\)/g)).toHaveLength(2)
+    expect(page.match(/account.waitForExecution\(result\)/g)).toHaveLength(1)
     expect(page).toContain('account.waitForExecution(submitted)')
     expect(page).toContain('const output = await')
   })
@@ -254,8 +206,6 @@ describe('reference rendering', () => {
 
   it.each([
     ['ManagedEvmAccount', 'Requires a managed EVM account'],
-    ['ManagedTransactionAccount', 'EVM or managed Solana'],
-    ['SolanaStandaloneAccount', 'Requires a standalone Solana account'],
     ['RhinestoneAccountBase', 'VM-neutral'],
   ] as const)('describes the %s capability', (container, expected) => {
     expect(

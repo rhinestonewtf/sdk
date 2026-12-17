@@ -90,8 +90,6 @@ export async function signUserOperationPayload(input: {
       }
     },
   })
-  const signature = transcript.stages[0].outputs[
-    'user-operation-signature'
-  ] as Hex
+  const signature = transcript.stages[0].outputs['user-operation-signature']
   return { signature, transcript }
 }

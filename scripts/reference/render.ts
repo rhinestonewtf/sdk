@@ -106,10 +106,7 @@ export function createRenderer(context: {
     signTypedData: 'signature',
     signEip7702InitData: 'signature',
     signEnableSession: 'signature',
-    signIntent: 'signatures',
     waitForExecution: 'result',
-    deploy: 'success',
-    setup: 'success',
     toViewOnlyAccount: 'account',
   }
 
@@ -226,19 +223,14 @@ export function createRenderer(context: {
       case 'constructor':
         return `const sdk = new ${entry.symbol}({\n  auth: { mode: 'apiKey', apiKey },\n})`
       case 'action': {
-        // Actions produce calls passed to prepareTransaction on an account.
         // Some return a single call, others a Promise of a calls array — shape
         // the snippet accordingly so it stays valid.
         const call = `${awaitKw}${entry.symbol}(${params})`
         const calls = ret?.type === 'array' ? call : `[${call}]`
         return [
-          `// Requires sponsorship enabled for your project.`,
-          `const transaction = await account.prepareTransaction({`,
-          `  destination: {`,
-          `    chain,`,
-          `    calls: ${calls},`,
-          `  },`,
-          `  sponsored: true,`,
+          `const prepared = await account.prepareUserOperation({`,
+          `  chain,`,
+          `  calls: ${calls},`,
           `})`,
         ].join('\n')
       }
@@ -254,11 +246,8 @@ export function createRenderer(context: {
       const capability = {
         RhinestoneAccountBase:
           'VM-neutral method; pass a configured VM. EVM addresses use `Address`, Solana addresses use `SolanaAddress`; widened configurations may also return `undefined`.',
-        ManagedTransactionAccount:
-          'Requires a managed transaction account (EVM or managed Solana); unavailable on receiver-only and standalone Solana accounts.',
         ManagedEvmAccount:
           'Requires a managed EVM account; unavailable on receiver-only and standalone Solana accounts.',
-        SolanaStandaloneAccount: 'Requires a standalone Solana account.',
         RhinestoneSDK: '',
       }[entry.container ?? 'RhinestoneAccountBase']
       return `Method on an account instance returned by ${link}. ${capability}`
@@ -273,22 +262,6 @@ export function createRenderer(context: {
 
   function renderPage(entry: SymbolEntry, node: TDNode): string {
     const sigs = [...signaturesOf(node, entry)]
-    // Optional options identify ordinary signing without depending on TypeDoc IDs.
-    if (entry.symbol === 'signTransaction') {
-      sigs.sort(
-        (a, b) =>
-          Number(
-            !a.parameters?.find(
-              (p: TDNode) => p.name === 'options' && isOmittable(p),
-            ),
-          ) -
-          Number(
-            !b.parameters?.find(
-              (p: TDNode) => p.name === 'options' && isOmittable(p),
-            ),
-          ),
-      )
-    }
     const sig = sigs[0]
     const isCtor = entry.callStyle === 'constructor'
     const sigComment = sig?.comment
@@ -353,20 +326,12 @@ export function createRenderer(context: {
       const contractComment =
         contract?.comment ?? (overloaded ? undefined : docComment)
       let label = `Overload ${index + 1}`
-      if (entry.symbol === 'signTransaction') {
-        label = contract?.parameters?.some(
-          (p: TDNode) => p.name === 'options' && isOmittable(p),
-        )
-          ? 'Ordinary signing'
-          : 'Independent owner signing'
-      } else if (entry.symbol === 'waitForExecution') {
+      if (entry.symbol === 'waitForExecution') {
         const input = typeToString(contract?.parameters?.[0]?.type)
         label =
           input === 'UserOperationResult'
             ? 'UserOperation receipt'
-            : input === 'SubmittedExecution'
-              ? 'Execution receipt'
-              : 'Intent result'
+            : 'Execution receipt'
       }
       if (overloaded) {
         out.push(`### ${label}`, '')
@@ -386,13 +351,7 @@ export function createRenderer(context: {
         for (const example of examples)
           out.push(renderParts(example.content), '')
       } else {
-        let snippet = usageSnippet(entry, contract)
-        if (
-          entry.symbol === 'signTransaction' &&
-          label === 'Independent owner signing'
-        ) {
-          snippet = snippet.replace(', options)', ', { owner })')
-        }
+        const snippet = usageSnippet(entry, contract)
         out.push('```ts', snippet, '```', '')
       }
 

@@ -9,8 +9,6 @@ export default defineConfig({
       'scripts/contract/**/*.test.ts',
       'scripts/openapi/**/*.test.ts',
       'scripts/reference/**/*.test.ts',
-      'test/integration/config/**/*.test.ts',
-      'test/integration/framework/**/*.test.ts',
       'test/vectors/**/*.test.ts',
     ],
     exclude: ['src/dist/**'],

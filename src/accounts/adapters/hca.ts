@@ -125,7 +125,6 @@ export function createHcaAdapter(
       supportsUserOperations: true,
       supportsEip7702Adoption: false,
       supportsSmartSessions: false,
-      supportsOriginSignatureReuse: true,
       signatureEnvelope: { kind: 'hca', validator: ENS_HCA_MODULE },
     },
     getIdentity: (input) => ({

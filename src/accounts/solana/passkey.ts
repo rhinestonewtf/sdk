@@ -17,15 +17,3 @@ export function compressP256PublicKey(publicKey: Hex): Hex {
   }
   return compressed
 }
-
-/**
- * The canonical form of a P-256 public key in any encoding
- * {@link compressP256PublicKey} accepts: compressed, lowercase hex. `undefined`
- * when `value` is not such a key, so each caller refuses with its own error.
- */
-export function canonicalP256PublicKey(value: unknown): Hex | undefined {
-  if (typeof value !== 'string' || !/^0x(?:[0-9a-fA-F]{2})+$/u.test(value)) {
-    return undefined
-  }
-  return compressSec1PublicKey(value as Hex)?.toLowerCase() as Hex | undefined
-}

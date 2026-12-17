@@ -1,6 +1,5 @@
 import type { ResolvedModule } from '../types'
 import { ENS_HCA_MODULE } from './ens'
-import { K1_DEFAULT_VALIDATOR_ADDRESS } from './k1'
 import {
   OWNABLE_BETA_VALIDATOR_ADDRESS,
   OWNABLE_V0_VALIDATOR_ADDRESS,
@@ -17,7 +16,6 @@ export function getValidatorCapabilities(
   module: ResolvedModule,
   accountProfile: string,
   purpose: ValidatorSigningPurpose,
-  supportsOriginReuse: boolean,
 ): ValidatorCapabilities {
   const nested = definition.kind === 'multi-factor'
   const legacyOwnable = [
@@ -45,18 +43,11 @@ export function getValidatorCapabilities(
       'user-operation',
       'session-enable',
     ],
-    signatureModes: ['owner'],
     signerTopology: nested
       ? 'nested-threshold'
       : definition.kind === 'quorum' || definition.owners.length > 1
         ? 'threshold'
         : 'single',
-    supportsIndependentSigning:
-      definition.kind !== 'smart-session' &&
-      module.address.toLowerCase() !==
-        K1_DEFAULT_VALIDATOR_ADDRESS.toLowerCase(),
-    supportsOriginReuse,
-    supportsMockSignature: true,
     supportsEip712: !legacyOwnable,
     recoveryEncoding: validatorRecovery,
     contributionCodec: nested

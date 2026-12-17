@@ -16,13 +16,7 @@ const account = await sdk.createAccount({ evm: { owners: { type: 'ecdsa', accoun
 `
 const solana = `${sdk}
 import type { SolanaAddress } from '@rhinestone/sdk/solana'
-import type { WebAuthnAccount } from 'viem/account-abstraction'
 declare const swig: SolanaAddress
-declare const newPasskey: WebAuthnAccount
-declare const recoveryPublicKey: Hex
-declare const oldPublicKey: Hex
-declare const recoveryAddress: Address
-declare const recoverySigner: LocalAccount
 const account = await sdk.createAccount({ solana: { owner: { type: 'ecdsa', account: owner }, swig } })
 `
 const assertTypes = `type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false
@@ -50,9 +44,6 @@ export const exampleContexts: Record<string, ExampleContext[]> = {
     ),
   ],
   'rhinestone-sdk/get-app-fee-balances': [context(sdk)],
-  'rhinestone-sdk/get-intent-status': [
-    context(`${sdk}declare const intentId: Hex\n`),
-  ],
   'rhinestone-sdk/split-intents': [
     context(sdk + argument('sdk', 'splitIntents', 'input')),
   ],
@@ -61,14 +52,6 @@ export const exampleContexts: Record<string, ExampleContext[]> = {
   ],
   'rhinestone-sdk/validate-session': [
     context(sdk + argument('sdk', 'validateSession', 'definition')),
-  ],
-  'account/deployment/deploy': [
-    context(evm),
-    context(`${evm}declare const usdcOnBase: Address\n`),
-  ],
-  'account/deployment/deploy-solana': [context(sdk)],
-  'account/deployment/setup': [
-    context(`${evm}declare const usdcOnBase: Address\n`),
   ],
   'account/deployment/get-init-data': [context(evm)],
   'account/deployment/is-deployed': [context(evm)],
@@ -128,49 +111,6 @@ export const exampleContexts: Record<string, ExampleContext[]> = {
       `${evm}declare const calls: import('@rhinestone/sdk').ExecutionInput['calls']\n`,
     ),
   ],
-  'account/transactions/prepare-transaction': [
-    context(`${evm}declare const calls: import('@rhinestone/sdk').Call[]\n`),
-    context(
-      `${evm}declare const usdcOnBase: Address\ndeclare const usdcOnOptimism: Address\ndeclare const recipient: Address\n`,
-    ),
-  ],
-  'account/transactions/get-transaction-messages': [
-    context(
-      `${evm}declare const preparedTransaction: import('@rhinestone/sdk').PreparedTransactionData\n`,
-    ),
-  ],
-  'account/transactions/sign-authorizations': [
-    context(
-      `${evm}declare const prepared: import('@rhinestone/sdk').PreparedTransactionData\ndeclare const contributions: import('@rhinestone/sdk').OwnerSignature[]\n`,
-    ),
-  ],
-  'account/transactions/sign-transaction': [
-    context(
-      `${evm}declare const prepared: import('@rhinestone/sdk').PreparedTransactionData\n`,
-      "type Ordinary = Assert<Equal<typeof signed, import('@rhinestone/sdk').SignedTransactionData>>",
-    ),
-    context(
-      `${evm}declare const prepared: import('@rhinestone/sdk').PreparedTransactionData\n`,
-      "type Detached = Assert<Equal<typeof contribution, import('@rhinestone/sdk').OwnerSignature>>",
-    ),
-  ],
-  'account/transactions/assemble-transaction': [
-    context(
-      `${evm}declare const prepared: import('@rhinestone/sdk').PreparedTransactionData\ndeclare const contributions: import('@rhinestone/sdk').OwnerSignature[]\ndeclare const delegationProofs: Awaited<ReturnType<typeof account.signAuthorizations>>\n`,
-    ),
-  ],
-  'account/transactions/sign-intent': [
-    context(
-      evm +
-        argument('account', 'signIntent', 'signingRequests') +
-        argument('account', 'signIntent', 'targetChain', 1),
-    ),
-  ],
-  'account/transactions/submit-transaction': [
-    context(
-      `${evm}declare const signedTransaction: import('@rhinestone/sdk').SignedTransactionData\n`,
-    ),
-  ],
   'account/user-operations/prepare-user-operation': [
     context(evm + argument('account', 'prepareUserOperation', 'transaction')),
   ],
@@ -188,9 +128,6 @@ export const exampleContexts: Record<string, ExampleContext[]> = {
     ),
   ],
   'account/execution/wait-for-execution': [
-    context(
-      `${evm}declare const intentResult: import('@rhinestone/sdk').TransactionResult\n`,
-    ),
     context(
       `${evm}declare const userOperationResult: import('@rhinestone/sdk').UserOperationResult\n`,
       "type Receipt = Assert<Equal<typeof receipt, import('viem/account-abstraction').UserOperationReceipt>>",
@@ -267,11 +204,6 @@ export const exampleContexts: Record<string, ExampleContext[]> = {
   'hyper-core/get-perp-positions': [context(evm)],
   'solana/solana-address': [context('declare const value: string\n')],
   'solana/create-solana-swig-id': [context('')],
-  'solana/add-passkey': [context(solana)],
-  'solana/remove-passkey': [context(solana)],
-  'solana/add-ecdsa-key': [context(solana)],
-  'solana/remove-ecdsa-key': [context(solana)],
-  'solana/get-authority-status': [context(solana)],
 }
 
 export const inferredContracts = `${evm}
@@ -280,9 +212,6 @@ import { solanaAddress } from '@rhinestone/sdk/solana'
 const solanaAccount = await sdk.createAccount({ solana: { owner: { type: 'ecdsa', account: owner }, swig: solanaAddress('11111111111111111111111111111111') } })
 const native = solanaAccount.getAddress('solana')
 type SolanaNative = Assert<Equal<typeof native, import('@rhinestone/sdk/solana').SolanaAddress>>
-declare const intentResult: import('@rhinestone/sdk').TransactionResult
-const intentStatus = await account.waitForExecution(intentResult)
-type Intent = Assert<Equal<typeof intentStatus, Pick<import('@rhinestone/sdk').IntentOpStatus, 'traceId' | 'purpose' | 'status' | 'accounts' | 'operations' | 'refunds' | 'details'>>>
 `
 // Each probe must be rejected in its own file with its expected TS error code.
 export const negativeExamples: Record<
@@ -295,14 +224,14 @@ export const negativeExamples: Record<
   },
   legacy: {
     source: `${evm}await account.prepareTransaction({ chain, calls: [] })\n`,
-    code: 2322,
+    code: 2339,
   },
   import: {
     source: `import { missingPublicExport } from '@rhinestone/sdk'\n`,
     code: 2305,
   },
   capability: {
-    source: `${sdk}const receiver = await sdk.createAccount({ evm: { address: '0x0000000000000000000000000000000000000001' } })\nawait receiver.prepareTransaction({ destination: { chain, calls: [] }, sponsored: true })\n`,
+    source: `${sdk}const receiver = await sdk.createAccount({ evm: { address: '0x0000000000000000000000000000000000000001' } })\nawait receiver.prepareExecution({ chain, calls: [] })\n`,
     code: 2339,
   },
 }

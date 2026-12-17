@@ -224,7 +224,6 @@ export function createStartaleAdapter(
       supportsUserOperations: true,
       supportsEip7702Adoption: false,
       supportsSmartSessions: true,
-      supportsOriginSignatureReuse: true,
       signatureEnvelope: {
         kind: 'startale',
         validator,

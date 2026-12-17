@@ -2,6 +2,7 @@ import type { Account } from 'viem'
 import type { WebAuthnAccount } from 'viem/account-abstraction'
 import type { SignerSet } from '../config/account'
 import type { ResolvedAccountConfig } from '../config/resolved'
+import { UnsupportedAccountCapabilityError } from '../errors/capability'
 import { SignerNotSupportedError } from '../errors/execution'
 import { defineValidator } from '../modules/validators/definition'
 import {
@@ -14,31 +15,28 @@ import type {
   ResolvedValidatorDefinition,
   ValidatorOwner,
 } from '../modules/validators/types'
+import type { Erc1271Signer } from '../signing/erc1271'
 import type { OwnerSignerSelection } from '../signing/types'
-import type { IntentSessionSelection } from '../transactions/intents/types'
 
 type PublicOwnerSelection = Extract<SignerSet, { type: 'owner' }>
 
-export type AdaptedSignerSelection =
-  | OwnerSignerSelection
-  | IntentSessionSelection
-
-/**
- * Adapts a signer selection for the intent and ERC-1271 flows.
- *
- * Rejects guardians: the social recovery validator reverts on
- * `isValidSignatureWithSender` and only validates UserOperations, so a
- * guardian signature could never be verified on these paths. Use
- * {@link adaptUserOperationSignerSelection} for the UserOperation flow.
- */
 export function adaptSignerSelection(
   account: ResolvedAccountConfig,
   signers: SignerSet,
-): AdaptedSignerSelection {
+  chainId: number,
+): Erc1271Signer {
   if (signers.type === 'guardians') {
     throw new SignerNotSupportedError()
   }
-  return adaptAnySignerSelection(account, signers)
+  if (signers.type === 'owner') return adaptOwnerSelection(account, signers)
+  const session =
+    'sessions' in signers ? signers.sessions[chainId]?.session : signers.session
+  if (session?.chain.id !== chainId) {
+    throw new UnsupportedAccountCapabilityError(
+      `Supply a Smart Session for chain ${chainId} to sign with this account.`,
+    )
+  }
+  return { kind: 'smart-session', session }
 }
 
 /**
@@ -47,18 +45,8 @@ export function adaptSignerSelection(
  */
 export function adaptUserOperationSignerSelection(
   account: ResolvedAccountConfig,
-  signers: SignerSet,
-): AdaptedSignerSelection {
-  return adaptAnySignerSelection(account, signers)
-}
-
-function adaptAnySignerSelection(
-  account: ResolvedAccountConfig,
-  signers: SignerSet,
-): AdaptedSignerSelection {
-  if (signers.type === 'session') {
-    return adaptSessionSelection(signers)
-  }
+  signers: Exclude<SignerSet, { type: 'session' }>,
+): OwnerSignerSelection {
   if (signers.type === 'guardians') {
     return adaptGuardianSelection(signers)
   }
@@ -212,29 +200,4 @@ function replaceOwnerAccount(
     : owner.kind !== 'webauthn' && account.type !== 'webAuthn'
       ? { ...owner, account }
       : owner
-}
-
-function adaptSessionSelection(
-  signers: Extract<SignerSet, { type: 'session' }>,
-): IntentSessionSelection {
-  if ('sessions' in signers) {
-    return {
-      kind: 'smart-session',
-      byChain: Object.fromEntries(
-        Object.entries(signers.sessions).map(([chainId, selection]) => [
-          Number(chainId),
-          selection,
-        ]),
-      ),
-    }
-  }
-  return {
-    kind: 'smart-session',
-    byChain: {
-      [signers.session.chain.id]: {
-        session: signers.session,
-        ...(signers.enableData ? { enableData: signers.enableData } : {}),
-      },
-    },
-  }
 }

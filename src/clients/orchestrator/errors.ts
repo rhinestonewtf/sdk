@@ -150,12 +150,6 @@ type SolanaAuthorityChangeRefusalReason =
  * The orchestrator refused a Swig authority (passkey or secp256k1 key) add or
  * remove against the Swig's current roles. Nothing was signed or submitted.
  *
- * After an uncertain outcome (a failed wait, a network error on submit), call
- * `getAuthorityStatus` with the same change: it reads this refusal for you. An
- * add refused with `authority_exists` and the same `permission` already
- * landed, while a different or absent `permission` is a conflict to resolve; a
- * remove refused with `authority_not_found` already landed.
- *
  * `reason` is absent when the orchestrator sent a reason this SDK version does
  * not know; the raw context stays readable on `issues[].context`.
  */
@@ -890,11 +884,11 @@ const CONNECTION_ERROR_MESSAGES = [
  * that `fetch` rejects with instead of returning an HTTP response. Unlike HTTP
  * errors — which the client converts into typed {@link OrchestratorError}s —
  * these carry no status and bubble up untyped, so {@link isRetryable} misses
- * them. They are safe to retry for idempotent reads (e.g. intent-status
- * polling). We match by `code` and message across the cause chain — never by
+ * them. They are safe to retry for idempotent reads.
+ * We match by `code` and message across the cause chain — never by
  * error type: `fetch` rejects network failures as `TypeError`, but `TypeError`
  * is also thrown for logic bugs, bad URLs, and response-decoding errors that
- * must NOT be retried (`waitForExecution` has no SDK-side deadline). Runtimes
+ * must NOT be retried. Runtimes
  * differ (Bun throws a plain `Error` with a socket message; undici/Node a
  * `TypeError` with a coded `cause`), hence both signals. Caller-initiated
  * aborts are excluded so deadlines/cancellation still propagate.

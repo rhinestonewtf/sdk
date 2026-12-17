@@ -6,7 +6,6 @@ import type {
   OrchestratorIntentSubmission,
   OrchestratorPortfolio,
   OrchestratorPortfolioRequest,
-  OrchestratorQuoteContext,
   OrchestratorQuoteResponse,
   OrchestratorSignedIntent,
   OrchestratorSplitRequest,
@@ -16,7 +15,6 @@ import type {
 export interface IntentQuotePort {
   readonly createQuote: (
     request: OrchestratorIntentRequest,
-    context?: OrchestratorQuoteContext,
   ) => Promise<OrchestratorQuoteResponse>
 }
 

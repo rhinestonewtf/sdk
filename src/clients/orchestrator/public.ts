@@ -355,23 +355,6 @@ type HyperCoreAction =
   | HyperCoreUpdateLeverageAction
   | HyperCoreUpdateIsolatedMarginAction
 
-const SIG_MODE_EMISSARY = 0
-const SIG_MODE_ERC1271 = 1
-const SIG_MODE_EMISSARY_ERC1271 = 2
-const SIG_MODE_ERC1271_EMISSARY = 3
-const SIG_MODE_EMISSARY_EXECUTION = 4
-const SIG_MODE_EMISSARY_EXECUTION_ERC1271 = 5
-const SIG_MODE_ERC1271_EMISSARY_EXECUTION = 6
-
-type SignatureMode =
-  | typeof SIG_MODE_EMISSARY
-  | typeof SIG_MODE_ERC1271
-  | typeof SIG_MODE_EMISSARY_ERC1271
-  | typeof SIG_MODE_ERC1271_EMISSARY
-  | typeof SIG_MODE_EMISSARY_EXECUTION
-  | typeof SIG_MODE_EMISSARY_EXECUTION_ERC1271
-  | typeof SIG_MODE_ERC1271_EMISSARY_EXECUTION
-
 interface AppFeeRate {
   feeBps: number
 }
@@ -427,36 +410,6 @@ interface SolanaWireInstruction {
   data: string
 }
 
-/** The approval contract `intentInput` follows. */
-type SponsorshipApprovalContractVersion = 'sdk-3.0.0-caucasus'
-
-/** A typed EVM account or recipient, as the quote request names it. */
-type IntentInputEvmAccount =
-  | {
-      type: 'eoa'
-      address: Address
-      signatureMode?: SignatureMode
-      delegations?: IntentInputDelegations
-    }
-  | {
-      type: 'erc7579'
-      address: Address
-      initData?: { setupOps: Pick<Execution, 'to' | 'data'>[] }
-      signatureMode?: SignatureMode
-      delegations?: IntentInputDelegations
-      simulation?: {
-        mockSignature?: Hex
-        /** Mock signatures keyed by CAIP-2 chain id. */
-        mockSignaturesByChain?: Record<Caip2ChainId, Hex>
-      }
-    }
-
-/** EIP-7702 delegations, chain-agnostic or keyed by CAIP-2 chain id. */
-interface IntentInputDelegations {
-  default?: { contract: Address }
-  chains?: Record<Caip2ChainId, { contract: Address }>
-}
-
 /** What a Swig creation installs: its root, and its id or its reservation. */
 type SwigInitData = {
   /** The permanent root role. It must agree with `authorization`. */
@@ -497,139 +450,6 @@ interface IntentInputSvmAccount {
   /** Present only on a Swig creation. */
   initData?: SwigInitData
 }
-
-/** Calls an EVM or HyperEVM settlement runs, with an optional gas limit. */
-interface IntentInputExecution {
-  calls: Execution[]
-  gasLimit?: bigint
-}
-
-/**
- * The destination of an {@link IntentInput}, discriminated by `vm`. `token`
- * alone asks for everything the source yields, `token` with `amount` for
- * exactly that amount, and neither for an execution that delivers nothing.
- */
-type IntentInputDestination =
-  | {
-      vm: 'evm'
-      chainId: Caip2ChainId
-      token?: Address
-      amount?: bigint
-      recipient?:
-        | { address: Address }
-        | Omit<IntentInputEvmAccount, 'signatureMode'>
-      execution?: IntentInputExecution
-    }
-  | {
-      vm: 'svm'
-      chainId: Caip2ChainId
-      token?: string
-      amount?: bigint
-      recipient?: { address: string }
-      execution?:
-        | {
-            instructions: SolanaWireInstruction[]
-            addressLookupTables?: string[]
-          }
-        | { authority: SolanaAuthorityChangeRequest }
-    }
-  | {
-      vm: 'tvm' | 'stellar'
-      chainId: Caip2ChainId
-      token?: string
-      amount?: bigint
-      recipient: { address: string }
-    }
-  | {
-      vm: 'hypercore'
-      chainId: Caip2ChainId
-      token?: string
-      amount?: bigint
-      recipient?:
-        | { address: Address }
-        | Omit<IntentInputEvmAccount, 'signatureMode'>
-      execution?: {
-        /** Exactly one action. */
-        actions?: HyperCoreAction[]
-        settlement?: IntentInputExecution
-      }
-    }
-
-/**
- * The one chain and token an {@link IntentInput} spends. `auxiliaryFunds` and
- * `execution` are EVM-only.
- */
-interface IntentInputSource {
-  vm: 'evm' | 'svm'
-  chainId: Caip2ChainId
-  token: string
-  /** Most of `token` the route may take from the observed balance. */
-  maxAmount?: bigint
-  /** Extra `token` balance the source calls make available. */
-  auxiliaryFunds?: bigint
-  /** Calls run on the source chain before the claim. */
-  execution?: { calls: Execution[] }
-}
-
-/** Request options an {@link IntentInput} binds. Explicit `false`s are kept. */
-interface IntentInputOptions {
-  appFees?: AppFeeRate
-  protocolFees?: ProtocolFeeRate
-  customDeadline?: number
-  settlementLayers?: SettlementLayerFilter
-  quoters?: SwapQuoterFilter
-  sponsorship?: {
-    gas?: boolean
-    bridgeFees?: boolean
-    swapFees?: boolean
-    protocolFees?: boolean
-  }
-}
-
-/**
- * The sponsorship approval input: the quote request an intent-scoped grant
- * commits to, under the `sdk-3.0.0-caucasus` contract.
- *
- * It is the validated request body verbatim — CAIP-2 chain ids, chain-native
- * token and account strings, and supplied spellings — with `source` omitted
- * when the request names none and `options` defaulted to `{}`. The same-chain
- * shorthand is already expanded, so a transaction that omits `source.chain`
- * approves exactly like one that names the destination chain.
- */
-interface IntentInput {
-  contractVersion: SponsorshipApprovalContractVersion
-  account: { evm?: IntentInputEvmAccount; svm?: IntentInputSvmAccount }
-  source?: IntentInputSource
-  destination: IntentInputDestination
-  options: IntentInputOptions
-}
-
-// Transport projection: `bigint` becomes a decimal string, every other type
-// keeps its shape (template-literal `Address`/`Hex`, optionality, index
-// signatures). Internal — only the `IntentInput` projection below is published.
-type Serialized<T> = T extends bigint
-  ? string
-  : T extends string | number | boolean | null | undefined
-    ? T
-    : T extends object
-      ? { [K in keyof T]: Serialized<T[K]> }
-      : T
-
-/**
- * {@link IntentInput} as it crosses the transport boundary: the same shape, with
- * every `bigint` field serialized to a decimal string.
- *
- * This is the canonical form the SDK exposes as
- * `PreparedTransactionData.intentInput` and passes to a JWT auth
- * `getIntentExtensionToken` callback, and the form a sponsorship JWT's digest
- * commits to: the lowercase hex SHA-256 of its RFC 8785 (JCS) encoding. Type a
- * sponsorship endpoint's request body with it instead of re-deriving the
- * mapping locally.
- *
- * Compile-time shape only: an untrusted request body still needs runtime
- * validation.
- */
-type SerializedIntentInput = Serialized<IntentInput>
 
 interface UsdAmount {
   usd: number
@@ -1310,13 +1130,6 @@ export type {
   HyperCoreBatchModifyAction,
   HyperCoreUpdateLeverageAction,
   HyperCoreUpdateIsolatedMarginAction,
-  SignatureMode,
-  IntentInput,
-  IntentInputDestination,
-  IntentInputOptions,
-  IntentInputSource,
-  SerializedIntentInput,
-  SponsorshipApprovalContractVersion,
   BridgeFill,
   Quote,
   QuoteResponse,
@@ -1374,15 +1187,4 @@ export type {
   IntentOperationAllocation,
   IntentStatus,
 }
-export {
-  INTENT_STATUS_PENDING,
-  INTENT_STATUS_FAILED,
-  INTENT_STATUS_COMPLETED,
-  SIG_MODE_EMISSARY,
-  SIG_MODE_ERC1271,
-  SIG_MODE_EMISSARY_ERC1271,
-  SIG_MODE_ERC1271_EMISSARY,
-  SIG_MODE_EMISSARY_EXECUTION,
-  SIG_MODE_EMISSARY_EXECUTION_ERC1271,
-  SIG_MODE_ERC1271_EMISSARY_EXECUTION,
-}
+export { INTENT_STATUS_PENDING, INTENT_STATUS_FAILED, INTENT_STATUS_COMPLETED }

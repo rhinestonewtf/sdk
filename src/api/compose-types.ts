@@ -3,16 +3,11 @@ import type {
   Hash,
   Hex,
   SignableMessage,
-  SignedAuthorization,
   TypedDataDefinition,
 } from 'viem'
-import type { ChainReference, EvmChainReference } from '../chains/types'
+import type { EvmChainReference } from '../chains/types'
 import type { BundlerPort } from '../clients/bundler/port'
 import type { OrchestratorPort } from '../clients/orchestrator/port'
-import type {
-  SigningProof,
-  SigningRequest,
-} from '../clients/orchestrator/public'
 import type {
   OrchestratorAppFeeBalances,
   OrchestratorPortfolio,
@@ -38,32 +33,12 @@ import type {
   SessionDetails,
   SessionDetailsOptions,
 } from '../modules/validators/smart-sessions/types'
-import type { IndependentOwnerSignature } from '../signing/intent-plans/independent'
+import type { Erc1271Signer } from '../signing/erc1271'
 import type {
   OwnerSignerSelection,
   SignerInvocationPort,
   SigningTranscript,
 } from '../signing/types'
-import type {
-  PreparedSolanaIntent,
-  SignedSolanaIntent,
-  SolanaEvmExecution,
-  SolanaTransferInput,
-} from '../transactions/intents/solana'
-import type {
-  PreparedSolanaDeployment,
-  SolanaDeploymentInput,
-} from '../transactions/intents/solana-deployment'
-import type {
-  IndexedProofContribution,
-  IntentInput,
-  IntentSessionSelection,
-  IntentStatus,
-  IntentStatusOptions,
-  PreparedIntent,
-  SignedIntent,
-  SubmittedIntent,
-} from '../transactions/intents/types'
 import type {
   PreparedUserOperation,
   SignedUserOperation,
@@ -88,10 +63,6 @@ export type AccountDependencyResolver<CompatibilityConfig = unknown> = (
 ) => CoreDependencies
 
 export interface ProjectWorkflows {
-  readonly getIntentStatus: (
-    intentId: string,
-    options?: IntentStatusOptions,
-  ) => Promise<IntentStatus>
   readonly splitIntents: OrchestratorPort['splitIntents']
   readonly getAppFeeBalances: () => Promise<OrchestratorAppFeeBalances>
   /**
@@ -105,65 +76,19 @@ export interface ProjectWorkflows {
   readonly validateSession: (
     definition: SessionDefinition,
   ) => Promise<SessionValidation>
-  /** For a managed Solana account without managed EVM capabilities. */
-  readonly solana: SolanaWorkflows
-  readonly waitForIntentStatus: (intentId: string) => Promise<IntentStatus>
 }
 
-export interface SolanaWorkflows {
-  readonly prepareSolanaIntent: (
-    input: SolanaTransferInput,
-  ) => Promise<PreparedSolanaIntent>
-  readonly reconstructSolanaIntent: (
-    input: Parameters<
-      typeof import('../transactions/intents/solana').reconstructSolanaIntent
-    >[0],
-  ) => PreparedSolanaIntent
-  readonly signSolanaIntent: (input: {
-    readonly prepared: PreparedSolanaIntent
-    readonly owner:
-      | import('viem').Account
-      | import('viem/account-abstraction').WebAuthnAccount
-    readonly signEvmRequests?: (
-      requests: readonly SigningRequest[],
-      chainId: number,
-    ) => Promise<readonly SigningProof[]>
-  }) => Promise<SignedSolanaIntent>
-  readonly submitSolanaIntent: (
-    input: SignedSolanaIntent,
-  ) => Promise<SubmittedIntent>
-  readonly prepareSolanaDeployment: (
-    input: SolanaDeploymentInput,
-  ) => Promise<PreparedSolanaDeployment>
-  readonly submitSolanaDeployment: (
-    prepared: PreparedSolanaDeployment,
-  ) => Promise<SubmittedIntent>
-}
-
-export interface AccountWorkflows<CompatibilityConfig = unknown>
-  extends SolanaWorkflows {
+export interface AccountWorkflows<CompatibilityConfig = unknown> {
   readonly getAddress: (
     context: AccountInvocationContext<CompatibilityConfig>,
     chain: import('../chains/types').EvmChainReference,
   ) => import('viem').Address
-  /**
-   * Resolves compatible Solana-origin destination calls against the managed
-   * EVM account and projects that account on the delivery chain.
-   */
-  readonly resolveSolanaEvmDestination: (
-    context: AccountInvocationContext<CompatibilityConfig>,
-    input: {
-      readonly chain: EvmChainReference
-      readonly calls: IntentInput<CompatibilityConfig>['calls']
-      readonly eip7702InitSignature?: Hex
-    },
-  ) => Promise<Omit<SolanaEvmExecution, 'gasLimit'>>
   readonly signMessage: (
     context: AccountInvocationContext<CompatibilityConfig>,
     input: {
       readonly message: SignableMessage
       readonly chain: import('../chains/types').EvmChainReference
-      readonly signers?: OwnerSignerSelection | IntentSessionSelection
+      readonly signers?: Erc1271Signer
     },
   ) => Promise<{
     readonly signature: Hex
@@ -174,7 +99,7 @@ export interface AccountWorkflows<CompatibilityConfig = unknown>
     input: {
       readonly typedData: TypedDataDefinition
       readonly chain: import('../chains/types').EvmChainReference
-      readonly signers?: OwnerSignerSelection | IntentSessionSelection
+      readonly signers?: Erc1271Signer
     },
   ) => Promise<{
     readonly signature: Hex
@@ -185,16 +110,6 @@ export interface AccountWorkflows<CompatibilityConfig = unknown>
   ) => Promise<{
     readonly signature: Hex
     readonly transcript: SigningTranscript
-  }>
-  readonly signAuthorizations: (
-    context: AccountInvocationContext<CompatibilityConfig>,
-    input: {
-      readonly chains: readonly import('../chains/types').ChainReference[]
-      readonly eip7702InitSignature?: Hex
-    },
-  ) => Promise<{
-    readonly authorizations: readonly SignedAuthorization[]
-    readonly transcript?: SigningTranscript
   }>
   readonly prepareExecution: (
     context: AccountInvocationContext<CompatibilityConfig>,
@@ -214,43 +129,6 @@ export interface AccountWorkflows<CompatibilityConfig = unknown>
     submitted: SubmittedIntentExecution,
     timeout?: number,
   ) => Promise<{ readonly transactionHash: Hash }>
-  readonly prepareIntent: (
-    context: AccountInvocationContext<CompatibilityConfig>,
-    input: IntentInput<CompatibilityConfig>,
-  ) => Promise<PreparedIntent<CompatibilityConfig>>
-  readonly signIntent: (
-    context: AccountInvocationContext<CompatibilityConfig>,
-    input: PreparedIntent<CompatibilityConfig>,
-  ) => Promise<{
-    readonly intent: SignedIntent<CompatibilityConfig>
-    readonly transcript: SigningTranscript
-  }>
-  readonly signIntentAsOwner: (
-    context: AccountInvocationContext<CompatibilityConfig>,
-    input: PreparedIntent<CompatibilityConfig>,
-    selection: {
-      readonly signerId: string
-      readonly validatorId?: number | Hex
-    },
-  ) => Promise<IndependentOwnerSignature>
-  readonly assembleIntent: (
-    context: AccountInvocationContext<CompatibilityConfig>,
-    input: PreparedIntent<CompatibilityConfig>,
-    signatures: readonly IndependentOwnerSignature[],
-    options?: { readonly proofs?: readonly IndexedProofContribution[] },
-  ) => Promise<SignedIntent<CompatibilityConfig>>
-  readonly submitIntent: (
-    context: AccountInvocationContext<CompatibilityConfig>,
-    input: SignedIntent<CompatibilityConfig>,
-  ) => Promise<SubmittedIntent>
-  readonly sendIntent: (
-    context: AccountInvocationContext<CompatibilityConfig>,
-    input: IntentInput<CompatibilityConfig>,
-  ) => Promise<SubmittedIntent>
-  readonly waitForIntentStatus: (
-    context: AccountInvocationContext<CompatibilityConfig>,
-    intentId: string,
-  ) => Promise<IntentStatus>
   readonly prepareUserOperation: (
     context: AccountInvocationContext<CompatibilityConfig>,
     input: UserOperationInput<CompatibilityConfig>,
@@ -303,49 +181,6 @@ export interface AccountWorkflows<CompatibilityConfig = unknown>
     context: AccountInvocationContext<CompatibilityConfig>,
     chain: EvmChainReference,
   ) => Promise<boolean>
-  readonly deploy: (
-    context: AccountInvocationContext<CompatibilityConfig>,
-    chain: EvmChainReference,
-    options?: {
-      readonly sponsored?: boolean
-      readonly sourceToken?: Address
-      readonly eip7702InitSignature?: Hex
-    },
-  ) => Promise<boolean>
-  readonly setup: (
-    context: AccountInvocationContext<CompatibilityConfig>,
-    chain: EvmChainReference,
-    options?: { readonly sourceToken?: Address },
-  ) => Promise<boolean>
-  readonly getTransactionMessages: (
-    prepared: PreparedIntent<CompatibilityConfig>,
-  ) => IntentMessages
-  readonly reconstructPreparedIntent: (
-    context: AccountInvocationContext<CompatibilityConfig>,
-    input: {
-      readonly traceId: string
-      readonly quote: PreparedIntent<CompatibilityConfig>['quote']
-      readonly quotes: PreparedIntent<CompatibilityConfig>['quotes']
-      readonly request: PreparedIntent<CompatibilityConfig>['request']
-      readonly approvalInput: PreparedIntent<CompatibilityConfig>['intentInput']
-      readonly intentInput: IntentInput<CompatibilityConfig>
-    },
-  ) => Promise<PreparedIntent<CompatibilityConfig>>
-  readonly signIntentFromRequests: (
-    context: AccountInvocationContext<CompatibilityConfig>,
-    input: {
-      readonly signingRequests: IntentMessages
-      readonly targetChain: ChainReference
-      readonly signers?: OwnerSignerSelection | IntentSessionSelection
-    },
-  ) => Promise<{
-    readonly proofs: readonly SigningProof[]
-    readonly transcript: SigningTranscript
-  }>
-  readonly signRequestedDelegations: (
-    context: AccountInvocationContext<CompatibilityConfig>,
-    prepared: PreparedIntent<CompatibilityConfig>,
-  ) => Promise<IndexedProofContribution[]>
   readonly getOwners: (
     context: AccountInvocationContext<CompatibilityConfig>,
     chain: EvmChainReference,
@@ -375,9 +210,6 @@ export interface AccountWorkflows<CompatibilityConfig = unknown>
     details: SessionDetails,
   ) => Promise<Hex>
 }
-
-/** A quote's ordered signing requests. */
-export type IntentMessages = readonly SigningRequest[]
 
 export interface AccountComposition<CompatibilityConfig = unknown> {
   readonly context: AccountInvocationContext<CompatibilityConfig>

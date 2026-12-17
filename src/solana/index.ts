@@ -4,16 +4,7 @@
  */
 // biome-ignore lint/performance/noBarrelFile: published solana subpath
 export { createSolanaSwigId } from '../accounts/solana/address'
-export {
-  addEcdsaKey,
-  addPasskey,
-  removeEcdsaKey,
-  removePasskey,
-} from '../actions/solana'
-export type {
-  SolanaDeployOptions,
-  SolanaStandaloneAccount,
-} from '../api/account'
+export type { SolanaStandaloneAccount } from '../api/account'
 export type {
   SolanaAccountMeta,
   SolanaAddress,
@@ -23,26 +14,10 @@ export type {
   SolanaProgramInstruction,
 } from '../chains/non-evm'
 export { solanaAddress, solanaDevnet, solanaMainnet } from '../chains/non-evm'
-export type { SolanaAuthorityDisclosure } from '../clients/orchestrator/public'
 export type {
-  CrossChainSolanaOriginTransaction,
-  SameChainSolanaAuthorityTransaction,
-  SameChainSolanaInstructionsTransaction,
-  SameChainSolanaTransaction,
   SolanaAccountConfig,
-  SolanaAuthorityChange,
-  SolanaAuthorityKey,
-  SolanaAuthorityPermission,
-  SolanaAuthorityStatus,
   SolanaManagedAccountConfig,
   SolanaOwner,
   SolanaReceiverAccountConfig,
   SolanaStandaloneAccountConfig,
-  SolanaTransactionSource,
 } from '../config/account'
-export type {
-  SolanaAuthorityExecutionMetadata,
-  SolanaCrossChainExecutionMetadata,
-  SolanaExecutionMetadata,
-  SolanaInstructionsExecutionMetadata,
-} from '../transactions/intents/types'

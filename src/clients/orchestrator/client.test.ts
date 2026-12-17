@@ -1,12 +1,9 @@
 import { describe, expect, test, vi } from 'vitest'
-import { UnsupportedSponsorshipApprovalError } from '../../errors/execution'
 import { version } from '../../package.json'
+import { createHttpAuth } from '../http/auth'
 import { InternalServerError, type RateLimitedError } from '../http/errors'
 import type { FetchPort } from '../http/fetch'
-import { createOrchestratorAuth } from './auth'
 import { createOrchestratorClient } from './client'
-import type { SerializedIntentInput } from './public'
-import { projectSponsorshipApproval } from './sponsorship-approval'
 import type { OrchestratorIntentRequest, OrchestratorQuote } from './types'
 
 function bridgeFillOf(route: OrchestratorQuote | undefined) {
@@ -65,7 +62,7 @@ const request: OrchestratorIntentRequest = {
 function client(fetch: FetchPort) {
   return createOrchestratorClient({
     url: 'https://orchestrator.example',
-    auth: createOrchestratorAuth({ kind: 'api-key', apiKey: 'secret' }),
+    auth: createHttpAuth({ kind: 'api-key', apiKey: 'secret' }),
     headers: { 'x-custom': 'value' },
     fetch,
   })
@@ -76,7 +73,7 @@ describe('orchestrator client', () => {
     const fetch = vi.fn(async () => quoted([route()]))
     const overridden = createOrchestratorClient({
       url: 'https://orchestrator.example',
-      auth: createOrchestratorAuth({ kind: 'api-key', apiKey: 'secret' }),
+      auth: createHttpAuth({ kind: 'api-key', apiKey: 'secret' }),
       headers: { 'x-sdk-version': 'custom' },
       fetch,
     })
@@ -173,13 +170,11 @@ describe('orchestrator client', () => {
     )
   })
 
-  test('submits the intent id and ordered proofs, and never the intent extension', async () => {
+  test('submits the intent id and ordered proofs', async () => {
     const accessToken = vi.fn(async () => 'access')
-    const extension = vi.fn(async () => 'extension')
     const fetch = vi.fn(
       async (_url: string | URL | Request, init?: RequestInit) => {
         expect(init?.headers).toMatchObject({ Authorization: 'Bearer access' })
-        expect(init?.headers).not.toHaveProperty('X-Intent-Extension')
         expect(init?.headers).not.toHaveProperty('x-api-key')
         const body = JSON.parse(String(init?.body))
         expect(body).toEqual({
@@ -201,10 +196,9 @@ describe('orchestrator client', () => {
     )
     const jwtClient = createOrchestratorClient({
       url: 'https://orchestrator.example',
-      auth: createOrchestratorAuth({
+      auth: createHttpAuth({
         kind: 'jwt',
         accessToken,
-        getIntentExtensionToken: extension,
       }),
       fetch,
     })
@@ -224,151 +218,6 @@ describe('orchestrator client', () => {
     expect(submitted.intentId).toBe('intent-1')
     expect(fetch).toHaveBeenCalledOnce()
     expect(accessToken).toHaveBeenCalledOnce()
-    expect(extension).not.toHaveBeenCalled()
-  })
-
-  describe('quote-time sponsorship approval', () => {
-    // Exactly what `projectSponsorshipApproval` derives from `request`.
-    const boundInput = {
-      contractVersion: 'sdk-3.0.0-caucasus',
-      account: { evm: { type: 'erc7579', address, signatureMode: 1 } },
-      source: {
-        vm: 'evm',
-        chainId: 'eip155:1',
-        token: address,
-        maxAmount: '4',
-        auxiliaryFunds: '3',
-      },
-      destination: {
-        vm: 'evm',
-        chainId: 'eip155:10',
-        execution: { calls: [{ to: address, value: '2', data: '0x' }] },
-      },
-      options: {},
-    } satisfies SerializedIntentInput
-
-    function jwtClient(getIntentExtensionToken?: () => Promise<string>) {
-      const fetch = vi.fn(
-        async (_url: string | URL | Request, _init?: RequestInit) =>
-          quoted([route()]),
-      )
-      const client = createOrchestratorClient({
-        url: 'https://orchestrator.example',
-        auth: createOrchestratorAuth({
-          kind: 'jwt',
-          accessToken: 'access',
-          ...(getIntentExtensionToken ? { getIntentExtensionToken } : {}),
-        }),
-        fetch,
-      })
-      return { client, fetch }
-    }
-
-    test('presents the grant with a sponsored quote, over the body it sends', async () => {
-      const extension = vi.fn(async () => 'extension')
-      const { client, fetch } = jwtClient(extension)
-
-      await client.createQuote(request, {
-        intentInput: boundInput,
-        sponsored: true,
-      })
-
-      expect(extension).toHaveBeenCalledOnce()
-      expect(extension).toHaveBeenCalledWith(boundInput)
-      const [url, init] = fetch.mock.calls[0]!
-      expect(url).toBe('https://orchestrator.example/quotes')
-      expect(init?.headers).toMatchObject({
-        Authorization: 'Bearer access',
-        'X-Intent-Extension': 'Bearer extension',
-      })
-      expect(
-        projectSponsorshipApproval(JSON.parse(String(init?.body))),
-      ).toEqual(boundInput)
-    })
-
-    test('neither checks nor presents a grant for an unsponsored quote or without a getter', async () => {
-      // A mismatching input proves the guard does not run on these paths.
-      const unbound = {
-        ...boundInput,
-        destination: { ...boundInput.destination, chainId: 'eip155:1' },
-      }
-      const extension = vi.fn(async () => 'extension')
-      const unsponsored = jwtClient(extension)
-      await unsponsored.client.createQuote(request, {
-        intentInput: unbound,
-        sponsored: false,
-      })
-      const withoutGetter = jwtClient()
-      await withoutGetter.client.createQuote(request, {
-        intentInput: unbound,
-        sponsored: true,
-      })
-      const apiKey = vi.fn(async () => quoted([route()]))
-      await client(apiKey).createQuote(request, {
-        intentInput: unbound,
-        sponsored: true,
-      })
-
-      expect(extension).not.toHaveBeenCalled()
-      for (const fetch of [unsponsored.fetch, withoutGetter.fetch]) {
-        expect(fetch).toHaveBeenCalledOnce()
-        expect(fetch.mock.calls[0]?.[1]?.headers).not.toHaveProperty(
-          'X-Intent-Extension',
-        )
-      }
-      expect(apiKey).toHaveBeenCalledOnce()
-    })
-
-    test.each([
-      [
-        'an approval input that differs from the body',
-        request,
-        {
-          ...boundInput,
-          destination: { ...boundInput.destination, chainId: 'eip155:1' },
-        },
-        { reason: 'mismatch', field: 'destination.chainId' },
-      ],
-      [
-        'a body the approval input cannot represent',
-        { ...request, options: { selectionStrategy: 'cheapest' } },
-        boundInput,
-        { reason: 'unsupported', field: 'options.selectionStrategy' },
-      ],
-    ] as const)(
-      'refuses %s before asking for a grant or quoting',
-      async (_label, body, intentInput, context) => {
-        const extension = vi.fn(async () => 'extension')
-        const { client, fetch } = jwtClient(extension)
-
-        const quote = client.createQuote(body as OrchestratorIntentRequest, {
-          intentInput,
-          sponsored: true,
-        })
-
-        await expect(quote).rejects.toBeInstanceOf(
-          UnsupportedSponsorshipApprovalError,
-        )
-        await expect(quote).rejects.toMatchObject({ context })
-        expect(extension).not.toHaveBeenCalled()
-        expect(fetch).not.toHaveBeenCalled()
-      },
-    )
-
-    test('stops on a denied grant without quoting', async () => {
-      const denied = new Error('denied')
-      const { client, fetch } = jwtClient(async () => {
-        throw denied
-      })
-
-      await expect(
-        client.createQuote(request, {
-          intentInput: boundInput,
-          sponsored: true,
-        }),
-      ).rejects.toBe(denied)
-      expect(fetch).not.toHaveBeenCalled()
-    })
   })
 
   test('maps the LZ handle and keeps a route the SDK predates untracked', async () => {
@@ -544,7 +393,7 @@ describe('orchestrator client', () => {
     const clientWith = (fetch: () => Promise<Response>) =>
       createOrchestratorClient({
         url: 'https://orchestrator.example',
-        auth: createOrchestratorAuth({ kind: 'api-key', apiKey: 'secret' }),
+        auth: createHttpAuth({ kind: 'api-key', apiKey: 'secret' }),
         fetch,
       })
 

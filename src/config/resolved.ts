@@ -1,6 +1,5 @@
 import type { Account, Address } from 'viem'
 import type { AccountDefinition, AccountInitData } from '../accounts/types'
-import type { SerializedIntentInput } from '../clients/orchestrator/public'
 import type { HyperliquidConfig } from '../hypercore/market'
 import type { ConfiguredModule } from '../modules/types'
 import type { ResolvedValidatorDefinition } from '../modules/validators/types'
@@ -12,9 +11,6 @@ export type ResolvedAuth =
   | {
       readonly kind: 'jwt'
       readonly accessToken: string | (() => Promise<string>)
-      readonly getIntentExtensionToken?: (
-        intentInput: SerializedIntentInput,
-      ) => Promise<string>
     }
 
 export type ResolvedProvider =
@@ -82,19 +78,14 @@ export interface ResolvedAccountConfig {
 }
 
 export type AccountInvocationKind =
-  | 'deploy'
   | 'is-deployed'
-  | 'setup'
   | 'get-init-data'
   | 'sign-eip7702-init-data'
-  | 'prepare-intent'
-  | 'get-intent-messages'
-  | 'sign-intent'
-  | 'assemble-intent'
-  | 'sign-authorizations'
+  | 'prepare-execution'
+  | 'sign-execution'
   | 'sign-message'
   | 'sign-typed-data'
-  | 'submit-intent'
+  | 'submit-execution'
   | 'prepare-user-operation'
   | 'sign-user-operation'
   | 'submit-user-operation'

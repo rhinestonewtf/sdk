@@ -42,13 +42,13 @@ describe('SDK release workflow', () => {
     expect(workflow).not.toContain('SDK_REFERENCE_DOCS_')
   })
 
-  it('gates main snapshots with build and smoke tests', () => {
+  it('gates main snapshots with build and fork tests', () => {
     expect(workflow).toContain(`if: ${mainRef} || ${noChangesets}`)
     expect(workflow).toContain(
       `if: needs.build-and-test.result == 'success' && (${mainRef} || ${releaseRef})`,
     )
     expect(workflow).toContain(
-      `- name: Run smoke integration tests\n        if: ${mainRef}\n        run: bun run test:integration:smoke -- --run`,
+      'uses: ./.github/workflows/integration-tests.yaml',
     )
     expect(workflow).toContain(
       `- name: Version snapshot\n        if: ${mainRef}\n        run: |`,
@@ -77,12 +77,13 @@ describe('SDK release workflow', () => {
   })
 
   it('requires full release gates before publishing and preserves v1 behavior', () => {
-    const integrationStep = workflow
-      .split('- name: Run all integration tests\n')[1]
-      .split('\n      - name:')[0]
-    expect(integrationStep).toContain(`if: ${releaseRef}`)
-    expect(integrationStep).toContain('run: bun run test:integration -- --run')
-    expect(integrationStep).toContain('INTEGRATION_SOLANA_FUNDER_PRIVATE_KEY:')
+    const integration = readFileSync(
+      resolve(root, '.github/workflows/integration-tests.yaml'),
+      'utf8',
+    )
+    expect(integration).toContain('workflow_call:')
+    expect(integration).toContain('run: bun run test:integration')
+    expect(integration).not.toContain('secrets.')
     expect(workflow).toContain(
       `((${mainRef} || ${releaseRef}) && needs.build-and-test.result == 'success' && needs.integration-tests.result == 'success')`,
     )

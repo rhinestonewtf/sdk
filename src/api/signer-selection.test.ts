@@ -1,11 +1,13 @@
 import { encodeAbiParameters } from 'viem'
 import { privateKeyToAccount } from 'viem/accounts'
+import { base, mainnet } from 'viem/chains'
 import { describe, expect, test } from 'vitest'
 import { passkeyAccount } from '../../test/consts'
 import { resolveAccountConfig, resolveSdkConfig } from '../config/resolve'
 import { SignerNotSupportedError } from '../errors/execution'
 import { resolveValidator } from '../modules/validators/resolve'
 import { ecdsaSignerId } from '../modules/validators/signer-id'
+import { toSession } from '../modules/validators/smart-sessions/resolve'
 import { SOCIAL_RECOVERY_VALIDATOR_ADDRESS } from '../modules/validators/social-recovery'
 import {
   adaptSignerSelection,
@@ -38,6 +40,7 @@ describe('public signer selection adapter', () => {
         accounts: [second],
         module: `0x${'44'.repeat(20)}`,
       },
+      mainnet.id,
     )
 
     expect(selected.kind).toBe('owner')
@@ -64,6 +67,7 @@ describe('public signer selection adapter', () => {
         accounts: [passkeyAccount],
         module,
       },
+      mainnet.id,
     )
 
     expect(selected.kind).toBe('owner')
@@ -88,6 +92,7 @@ describe('public signer selection adapter', () => {
           { type: 'ecdsa', id: '0x08', accounts: [second] },
         ],
       },
+      mainnet.id,
     )
 
     expect(selected.kind).toBe('owner')
@@ -158,10 +163,14 @@ describe('public signer selection adapter', () => {
     // The social recovery validator reverts on isValidSignatureWithSender and
     // never validates intents, so these paths must fail loudly.
     expect(() =>
-      adaptSignerSelection(configured, {
-        type: 'guardians',
-        guardians: [first],
-      }),
+      adaptSignerSelection(
+        configured,
+        {
+          type: 'guardians',
+          guardians: [first],
+        },
+        mainnet.id,
+      ),
     ).toThrow(SignerNotSupportedError)
   })
 
@@ -174,27 +183,29 @@ describe('public signer selection adapter', () => {
     ).toThrow('at least one guardian')
   })
 
-  test('projects per-chain Smart Session selections without dropping enable data', () => {
-    const session = {
-      chain: { id: 1 },
-      permissionId: `0x${'44'.repeat(32)}`,
-    } as never
-    const enableData = {
-      userSignature: '0x12' as const,
-      hashesAndChainIds: [] as never[],
-      sessionToEnableIndex: 0,
+  test('uses only the session issued for the ERC-1271 signing chain', () => {
+    const owners = { type: 'ecdsa' as const, accounts: [first] }
+    const configured = account(owners)
+    const session = toSession({ chain: mainnet, owners })
+    const signers = {
+      type: 'session' as const,
+      sessions: { [mainnet.id]: { session } },
     }
-    const selected = adaptSignerSelection(
-      account({ type: 'ecdsa', accounts: [first] }),
-      {
-        type: 'session',
-        sessions: { 1: { session, enableData } },
-      },
-    )
-
-    expect(selected).toEqual({
+    expect(adaptSignerSelection(configured, signers, mainnet.id)).toEqual({
       kind: 'smart-session',
-      byChain: { 1: { session, enableData } },
+      session,
     })
+    for (const input of [
+      signers,
+      { type: 'session' as const, session },
+      {
+        type: 'session' as const,
+        sessions: { [base.id]: { session } },
+      },
+    ]) {
+      expect(() => adaptSignerSelection(configured, input, base.id)).toThrow(
+        `chain ${base.id}`,
+      )
+    }
   })
 })

@@ -1,12 +1,3 @@
-// Reads of Hyperliquid's public `info` endpoint — the market metadata an order
-// needs and cannot be derived: the asset INDEX an order carries, the size
-// precision it must round to, and the mark to price against.
-//
-// `prepareTransaction` does these reads itself when a transaction carries
-// `hyperCore.openPerp` or `hyperCore.closePerp`. What is exported here is for the
-// questions a caller asks BEFORE sending one: which markets exist, what leverage
-// one allows, whether there is a position to close at all.
-
 import type { Address } from 'viem'
 import { HyperCoreInfoRequestError, UnknownPerpAssetError } from './errors'
 

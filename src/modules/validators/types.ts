@@ -172,11 +172,10 @@ export type ValidatorContributionCodec =
   | {
       readonly kind: 'smart-session'
       readonly validator: ModuleId
-      readonly mode: 'use' | 'enable-and-use' | 'pre-claim' | 'notarized'
+      readonly mode: 'use' | 'enable-and-use' | 'erc1271'
       readonly permissionId: Hex
-      readonly claimPolicyData?: Hex
       readonly enableData?: SmartSessionEnableContributionData
-      readonly signerCodec?: Exclude<
+      readonly signerCodec: Exclude<
         ValidatorContributionCodec,
         { readonly kind: 'smart-session' }
       >
@@ -207,10 +206,6 @@ export type ValidatorContributionInput =
       readonly validator: Address
       readonly contribution: Hex
     }
-  | {
-      readonly kind: 'session'
-      readonly signature: Hex
-    }
 
 export interface ValidatorCapabilities {
   readonly compatibilityKey: {
@@ -220,11 +215,7 @@ export interface ValidatorCapabilities {
     readonly purpose: ValidatorSigningPurpose
   }
   readonly payloadKinds: readonly ValidatorPayloadKind[]
-  readonly signatureModes: readonly string[]
   readonly signerTopology: 'single' | 'threshold' | 'nested-threshold'
-  readonly supportsIndependentSigning: boolean
-  readonly supportsOriginReuse: boolean
-  readonly supportsMockSignature: boolean
   readonly supportsEip712: boolean
   readonly recoveryEncoding: 'ethereum' | 'validator-offset-4'
   readonly contributionCodec: ValidatorContributionCodec

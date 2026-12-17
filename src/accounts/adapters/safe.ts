@@ -220,7 +220,6 @@ export function createSafeAdapter(
       supportsUserOperations: true,
       supportsEip7702Adoption: false,
       supportsSmartSessions: true,
-      supportsOriginSignatureReuse: true,
       signatureEnvelope: { kind: 'safe', validator },
     },
     getIdentity: (input) => ({

@@ -51,7 +51,7 @@ describe('account signature routing', () => {
           module: `0x${'88'.repeat(20)}` as const,
         },
       ]) {
-        const selection = adaptSignerSelection(account, signers)
+        const selection = adaptSignerSelection(account, signers, chain.id)
         if (selection.kind !== 'owner') {
           throw new Error('Expected owner selection')
         }
@@ -82,15 +82,19 @@ describe('account signature routing', () => {
       owners: { type: 'ecdsa', accounts: [owner] },
     })
     const runtime = createStaticAccountRuntime(account, chain, true)
-    const selection = adaptSignerSelection(account, {
-      type: 'owner',
-      kind: 'multi-factor',
-      module: MULTI_FACTOR_VALIDATOR_V2_ADDRESS,
-      validators: [
-        { type: 'ecdsa', id: 1, accounts: [owner] },
-        { type: 'passkey', id: 2, accounts: [passkeyAccount] },
-      ],
-    })
+    const selection = adaptSignerSelection(
+      account,
+      {
+        type: 'owner',
+        kind: 'multi-factor',
+        module: MULTI_FACTOR_VALIDATOR_V2_ADDRESS,
+        validators: [
+          { type: 'ecdsa', id: 1, accounts: [owner] },
+          { type: 'passkey', id: 2, accounts: [passkeyAccount] },
+        ],
+      },
+      chain.id,
+    )
     if (selection.kind !== 'owner') throw new Error('Expected owner selection')
 
     const context = createAccountSigningContext({

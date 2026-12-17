@@ -23,7 +23,6 @@ export function createEoaAdapter(
       supportsUserOperations: false,
       supportsEip7702Adoption: false,
       supportsSmartSessions: false,
-      supportsOriginSignatureReuse: true,
       signatureEnvelope: { kind: 'none' },
     },
     getIdentity: (input) => ({

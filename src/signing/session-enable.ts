@@ -10,10 +10,10 @@ import { toEvmChainReference } from '../chains/caip2'
 import type { EvmChainReference } from '../chains/types'
 import { K1_DEFAULT_VALIDATOR_ADDRESS } from '../modules/validators/k1'
 import type { ValidatorContributionCodec } from '../modules/validators/types'
+import { assembleAccountSignature } from './assemble'
 import type { SigningContext } from './context'
 import { executeSigningPlan } from './execute'
 import { createSingleStageSigningPlan } from './plan'
-import { assembleTypedDataStage } from './typed-data'
 import type {
   ArtifactAssemblyPlan,
   ConfiguredValidatorTopology,
@@ -84,11 +84,9 @@ export async function signSessionEnablement(input: {
     },
     signerInvoker: input.context.signerInvoker,
     checkpoints: input.checkpoints,
-    assembleStage: (stage) => assembleTypedDataStage(stage, input.context),
+    assembleStage: (stage) => assembleAccountSignature(stage, input.context),
   })
-  const signature = transcript.stages[0].outputs[
-    'session-enable-signature'
-  ] as Hex
+  const signature = transcript.stages[0].outputs['session-enable-signature']
   return { signature, transcript }
 }
 

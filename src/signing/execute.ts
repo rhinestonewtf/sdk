@@ -16,7 +16,6 @@ export interface SigningStageAssemblyInput {
   readonly stagePlan: SigningStagePlan
   readonly stage: MaterializedSigningStage
   readonly results: Readonly<Record<string, RawSignerResult>>
-  readonly priorOutputs: Readonly<Record<string, SigningArtifact>>
 }
 
 export type SigningStageAssembler = (
@@ -63,7 +62,6 @@ export async function executeSigningPlan(input: {
       }
     }
   }
-  const priorOutputs: Record<string, SigningArtifact> = {}
   const transcripts: SigningTranscript['stages'][number][] = []
   for (const stagePlan of input.plan.stages) {
     let facts: Awaited<ReturnType<SigningCheckpointPort['read']>> = []
@@ -80,16 +78,13 @@ export async function executeSigningPlan(input: {
         )
       }
     }
-    let declaredPriorOutputs: Readonly<Record<string, SigningArtifact>>
     let stage: MaterializedSigningStage
     try {
-      declaredPriorOutputs = selectDeclaredPriorOutputs(stagePlan, priorOutputs)
       stage = materializeSigningStage({
         plan: input.plan,
         stage: stagePlan,
         payloads: input.payloads,
         facts,
-        priorOutputs: declaredPriorOutputs,
       })
     } catch (cause) {
       throw pipelineError(
@@ -157,7 +152,6 @@ export async function executeSigningPlan(input: {
         stagePlan,
         stage,
         results,
-        priorOutputs: declaredPriorOutputs,
       })
     } catch (cause) {
       if (cause instanceof SigningPipelineError) throw cause
@@ -179,7 +173,6 @@ export async function executeSigningPlan(input: {
           { stageId: stage.stageId, artifactId: artifact.id },
         )
       }
-      priorOutputs[`${stage.stageId}:${artifact.id}`] = output
     }
     transcripts.push({ stage, results, outputs })
   }
@@ -188,22 +181,6 @@ export async function executeSigningPlan(input: {
     payloadId: input.plan.payload.id,
     stages: transcripts,
   }
-}
-
-function selectDeclaredPriorOutputs(
-  stage: SigningStagePlan,
-  outputs: Readonly<Record<string, SigningArtifact>>,
-): Readonly<Record<string, SigningArtifact>> {
-  return Object.fromEntries(
-    stage.priorOutputs.map((reference) => {
-      const key = `${reference.stageId}:${reference.outputId}`
-      const output = outputs[key]
-      if (output === undefined) {
-        throw new Error(`Declared prior output ${key} is unavailable`)
-      }
-      return [key, output]
-    }),
-  )
 }
 
 function pipelineError(
