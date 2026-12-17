@@ -81,7 +81,7 @@ export const exampleContexts: Record<string, ExampleContext[]> = {
   ],
   'account/transactions/prepare-execution': [
     context(
-      `${evm}declare const token: Address\ndeclare const data: Hex\n`,
+      `${evm}declare const token: Address\ndeclare const data: Hex\ndeclare const credential: Parameters<typeof import('@rhinestone/sdk/actions/passkeys').enable>[0]\n`,
       "type Prepared = Assert<Equal<typeof prepared, import('@rhinestone/sdk').PreparedExecution>>",
     ),
   ],

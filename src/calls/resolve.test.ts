@@ -1,5 +1,5 @@
 import fc from 'fast-check'
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import type { EvmChainReference } from '../chains/types'
 import { normalizeCall, normalizeCalls } from './normalize'
 import { resolveCalls } from './resolve'
@@ -37,6 +37,39 @@ describe('calls', () => {
     )
     expect(result.map((call) => call.value)).toEqual([1n, 2n, 3n])
     expect(seen).toEqual([config])
+  })
+
+  test('validates each flattened call before resolving the next input', async () => {
+    const seen: [bigint, number][] = []
+    const later = vi.fn(
+      async () => ({ target, value: 0n, data: '0x' }) as const,
+    )
+    const refusal = new Error('refused')
+    await expect(
+      resolveCalls(
+        [
+          { target, value: 0n, data: '0x' },
+          {
+            resolve: async () => [
+              { target, value: 0n, data: '0x' },
+              { target, value: 5n, data: '0x' },
+            ],
+          },
+          { resolve: later },
+        ],
+        { account, chain, config: undefined },
+        (call, index) => {
+          seen.push([call.value, index])
+          if (call.value !== 0n) throw refusal
+        },
+      ),
+    ).rejects.toBe(refusal)
+    expect(seen).toEqual([
+      [0n, 0],
+      [0n, 1],
+      [5n, 2],
+    ])
+    expect(later).not.toHaveBeenCalled()
   })
 
   test('normalizes a single lazy result to one call', async () => {

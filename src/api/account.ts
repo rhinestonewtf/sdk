@@ -19,10 +19,12 @@ import {
 } from '../accounts/solana/address'
 import { compressedCurvePoint } from '../accounts/solana/keys'
 import { compressP256PublicKey } from '../accounts/solana/passkey'
+import { resolveCalls } from '../calls/resolve'
 import { toEvmChainReference } from '../chains/caip2'
-import { getChainById } from '../chains/catalog'
 import type { SolanaAddress } from '../chains/non-evm'
+import { normalizeTokenAddress } from '../chains/tokens'
 import type {
+  CalldataInput,
   CallInput,
   EvmAccountConfig,
   RhinestoneAccountConfig,
@@ -43,7 +45,8 @@ import {
   AccountVmNotConfiguredError,
   InvalidAccountConfigError,
 } from '../errors/capability'
-import { createAccountExecution, normalizeCall } from '../execution/account'
+import { createAccountExecution } from '../execution/account'
+import { assertNoCallValue } from '../execution/operation'
 import type {
   ExecutionInput,
   ExecutionReceipt,
@@ -158,11 +161,18 @@ export interface ManagedEvmAccount<
    * Prepare sponsored same-chain calls for local signing without requesting a quote.
    *
    * Install IntentExecutor on the deployed or delegated Nexus account first.
+   * Mix direct calls with action builders. Preparation resolves each action
+   * once, in order, and requires at least one resulting call.
    * @param input Ordered calls with zero native value and an optional sudo session grant.
    * @returns The operation digest, nonce and signed expiry, when supported.
    * @example
    * ```ts
-   * const prepared = await account.prepareExecution({ chain: base, calls: [{ to: token, data }] })
+   * import * as passkeys from '@rhinestone/sdk/actions/passkeys'
+   *
+   * const prepared = await account.prepareExecution({
+   *   chain: base,
+   *   calls: [{ to: token, data }, passkeys.enable(credential)],
+   * })
    * ```
    * @see {@link signExecution}
    */
@@ -463,6 +473,8 @@ export function createAccountFacade<C extends RhinestoneAccountConfig>(
   const workflowsFor = (
     ctx: AccountInvocationContext<LegacyAccountConfig<unknown>>,
   ) => composition.createAccount(ctx).workflows
+  const getEvmAddress = (ctx = context('get-address')) =>
+    workflowsFor(ctx).getAddress(ctx, referenceChain())
   const execution = createAccountExecution({
     prepare: (input) => {
       const ctx = context('prepare-execution')
@@ -489,7 +501,7 @@ export function createAccountFacade<C extends RhinestoneAccountConfig>(
       return undefined
     }
     const ctx = context('get-address')
-    const identity = workflowsFor(ctx).getAddress(ctx, referenceChain())
+    const identity = getEvmAddress(ctx)
     // A smart account's address differs per environment. Only a named `swig`
     // can be the wallet of the Swig that address pairs with in the other one.
     const otherCtx = swigNamed
@@ -514,7 +526,21 @@ export function createAccountFacade<C extends RhinestoneAccountConfig>(
   })()
   const account: ManagedEvmAccount<C> = {
     config: publicConfig as Readonly<CapturedConfig<C>>,
-    prepareExecution: execution.prepareExecution,
+    async prepareExecution({ calls, ...input }) {
+      return execution.prepareExecution({
+        ...input,
+        calls: await resolveCalls(
+          calls.map((call) => adaptCall(call, input.chain)),
+          {
+            account: getEvmAddress(),
+            chain: toEvmChainReference(input.chain.id),
+            config: compatibilityConfig,
+          },
+          (call, callIndex) =>
+            assertNoCallValue(call, callIndex, input.chain.id),
+        ),
+      })
+    },
     signExecution: execution.signExecution,
     submitExecution: execution.submitExecution,
     isDeployed(chain) {
@@ -558,7 +584,7 @@ export function createAccountFacade<C extends RhinestoneAccountConfig>(
       const prepared = await workflowsFor(ctx).prepareUserOperation(ctx, {
         chain: toEvmChainReference(transaction.chain.id),
         calls: transaction.calls.map((call) =>
-          adaptCall(call, transaction.chain.id),
+          adaptCall(call, transaction.chain),
         ),
         ...(transaction.gasLimit === undefined
           ? {}
@@ -631,7 +657,7 @@ export function createAccountFacade<C extends RhinestoneAccountConfig>(
       const submitted = await workflowsFor(ctx).sendUserOperation(ctx, {
         chain: toEvmChainReference(transaction.chain.id),
         calls: transaction.calls.map((call) =>
-          adaptCall(call, transaction.chain.id),
+          adaptCall(call, transaction.chain),
         ),
         ...(transaction.gasLimit === undefined
           ? {}
@@ -675,8 +701,7 @@ export function createAccountFacade<C extends RhinestoneAccountConfig>(
       if (vm !== 'evm' || !publicConfig.evm) {
         throw new AccountVmNotConfiguredError(String(vm))
       }
-      const ctx = context('get-address')
-      return workflowsFor(ctx).getAddress(ctx, referenceChain())
+      return getEvmAddress()
     }) as ManagedEvmAccount<C>['getAddress'],
     getSessionDetails(sessions, options) {
       const ctx = context('get-session-details')
@@ -857,25 +882,28 @@ function userOperationSignerSelection(
   return adaptUserOperationSignerSelection(context.account, transaction.signers)
 }
 
-function adaptCall(call: CallInput, chainId: number) {
+function adaptCall(call: CallInput, chain: Chain) {
   if ('resolve' in call) {
     return {
-      resolve: async (ctx: {
-        config: unknown
-        chain: { id: number }
-        account: Address
-      }) => {
-        const chain = getChainById(ctx.chain.id)
+      resolve: async (ctx: { config: unknown; account: Address }) => {
         const value = await call.resolve({
           config: ctx.config as never,
           chain,
           accountAddress: ctx.account,
         })
         return (Array.isArray(value) ? value : [value]).map((item) =>
-          normalizeCall(item, ctx.chain.id),
+          normalizeCall(item, chain.id),
         )
       },
     }
   }
-  return normalizeCall(call, chainId)
+  return normalizeCall(call, chain.id)
+}
+
+function normalizeCall(call: CalldataInput, chainId: number) {
+  return {
+    target: normalizeTokenAddress(call.to, chainId, false) as Address,
+    value: call.value ?? 0n,
+    data: call.data ?? '0x',
+  }
 }
