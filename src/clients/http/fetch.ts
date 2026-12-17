@@ -21,8 +21,6 @@ export async function fetchOrchestratorJson(input: {
   readonly init?: RequestInit
   readonly toError: (response: OrchestratorErrorResponse) => Error
 }): Promise<unknown> {
-  // Transport-level failures reject here and bubble up raw so `isConnectionError`
-  // can classify them for retry; only HTTP responses become typed errors.
   const response = await input.fetch(input.url, input.init)
   const traceId = response.headers.get('x-trace-id') ?? undefined
   if (!response.ok) {

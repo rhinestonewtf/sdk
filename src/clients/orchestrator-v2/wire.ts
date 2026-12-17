@@ -7,7 +7,6 @@ import type {
 
 export interface WireIntentRequest {
   intentId: string
-  quoteId?: string
   leg: WireLeg
 }
 
@@ -43,17 +42,6 @@ export interface WireErrorEnvelope {
   details: unknown
 }
 
-export type WireErrorCode =
-  | 'invalid_request'
-  | 'unsupported_media_type'
-  | 'calls_empty'
-  | 'instructions_empty'
-  | 'depends_on_not_supported'
-  | 'unsupported_chain'
-  | 'intent_id_conflict'
-  | 'submission_failed'
-  | 'internal_error'
-
 const MAX_INTENT_ID = 2n ** 256n - 1n
 const CANONICAL_DECIMAL = /^(0|[1-9][0-9]*)$/
 
@@ -79,7 +67,6 @@ export function toWireIntentRequest(
 ): WireIntentRequest {
   return {
     intentId: formatIntentId(intent.intentId),
-    ...(intent.quoteId === undefined ? {} : { quoteId: intent.quoteId }),
     leg: toWireLeg(intent.leg),
   }
 }

@@ -97,34 +97,6 @@ export const manifest: Group[] = [
         container: 'RhinestoneSDK',
         callStyle: 'sdkMethod',
       },
-      {
-        kind: 'symbol',
-        symbol: 'splitIntents',
-        source: '.',
-        container: 'RhinestoneSDK',
-        callStyle: 'sdkMethod',
-      },
-      {
-        kind: 'symbol',
-        symbol: 'getAppFeeBalances',
-        source: '.',
-        container: 'RhinestoneSDK',
-        callStyle: 'sdkMethod',
-      },
-      {
-        kind: 'symbol',
-        symbol: 'createSession',
-        source: '.',
-        container: 'RhinestoneSDK',
-        callStyle: 'sdkMethod',
-      },
-      {
-        kind: 'symbol',
-        symbol: 'validateSession',
-        source: '.',
-        container: 'RhinestoneSDK',
-        callStyle: 'sdkMethod',
-      },
     ],
   },
   {
@@ -174,7 +146,6 @@ export const manifest: Group[] = [
         group: 'Reads',
         items: [
           accountMethod('getAddress'),
-          accountMethod('getPortfolio'),
           accountMethod('getOwners'),
           accountMethod('getValidators'),
           accountMethod('getExecutors'),

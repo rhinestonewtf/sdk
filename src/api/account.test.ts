@@ -363,7 +363,7 @@ describe('managed Solana account construction', () => {
             'evm',
           ),
         ).toThrow(AccountVmNotConfiguredError)
-        for (const evmOnly of ['isDeployed', 'signMessage', 'getPortfolio']) {
+        for (const evmOnly of ['isDeployed', 'signMessage']) {
           expect(evmOnly in account).toBe(false)
         }
         expect(account.config.solana).toEqual({ owner: ecdsaOwner, swig })
@@ -597,32 +597,11 @@ describe('account config compatibility snapshot', () => {
     expect(Object.isFrozen(account.config)).toBe(true)
   })
 
-  test('rebuilds configured clients from live SDK compatibility fields', async () => {
-    const requests: { url: string; headers: Headers }[] = []
+  test('rebuilds the RPC client from live SDK compatibility fields', async () => {
+    const requests: string[] = []
     const fetch = vi.fn(
       async (input: string | URL | Request, init?: RequestInit) => {
-        const url = input instanceof Request ? input.url : input.toString()
-        const headers = new Headers(
-          input instanceof Request ? input.headers : init?.headers,
-        )
-        requests.push({ url, headers })
-        if (url.includes('/portfolio')) {
-          return new Response(JSON.stringify({ portfolio: [] }), {
-            headers: { 'Content-Type': 'application/json' },
-          })
-        }
-        if (url.includes('/chains')) {
-          return new Response(
-            JSON.stringify({
-              'eip155:1': {
-                name: 'Ethereum',
-                testnet: false,
-                supportedTokens: 'all',
-              },
-            }),
-            { headers: { 'Content-Type': 'application/json' } },
-          )
-        }
+        requests.push(input instanceof Request ? input.url : input.toString())
         const body = JSON.parse(String(init?.body)) as { id: number }
         return new Response(
           JSON.stringify({ jsonrpc: '2.0', id: body.id, result: '0x' }),
@@ -651,20 +630,10 @@ describe('account config compatibility snapshot', () => {
       }
       await account.isDeployed(mainnet)
 
-      live.endpointUrl = 'https://orchestrator-two.test/base'
-      live.headers = { 'x-live-config': 'true' }
-      await account.getPortfolio()
-
-      expect(requests.map(({ url }) => url)).toEqual(
-        expect.arrayContaining([
-          'https://provider-one.test/',
-          'https://provider-two.test/',
-        ]),
-      )
-      const orchestratorRequest = requests.find(({ url }) =>
-        url.startsWith('https://orchestrator-two.test/base/accounts/'),
-      )
-      expect(orchestratorRequest?.headers.get('x-live-config')).toBe('true')
+      expect(requests).toEqual([
+        'https://provider-one.test/',
+        'https://provider-two.test/',
+      ])
     } finally {
       vi.unstubAllGlobals()
     }
@@ -721,7 +690,6 @@ describe('account boundary adapters', () => {
       { evm: compatibilityConfig as EvmAccountConfig },
       {
         config: sdk,
-        project: {} as never,
         createAccount: (context) => ({
           context,
           workflows: workflows as never,
@@ -861,7 +829,6 @@ describe('account boundary adapters', () => {
       { evm: compatibilityConfig as EvmAccountConfig },
       {
         config: sdk,
-        project: {} as never,
         createAccount: (context) => ({
           context,
           workflows: {

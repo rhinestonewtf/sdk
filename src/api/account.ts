@@ -10,6 +10,7 @@ import type {
 import { isAddressEqual } from 'viem'
 import type { UserOperationReceipt } from 'viem/account-abstraction'
 import { publicKeyToAddress } from 'viem/utils'
+import type { SwigReservationOwner } from '../accounts/solana/address'
 import {
   asSwigNamespace,
   locateSwig,
@@ -21,8 +22,6 @@ import { compressP256PublicKey } from '../accounts/solana/passkey'
 import { toEvmChainReference } from '../chains/caip2'
 import { getChainById } from '../chains/catalog'
 import type { SolanaAddress } from '../chains/non-evm'
-import type { Portfolio } from '../clients/orchestrator/public'
-import type { OrchestratorSwigInitData } from '../clients/orchestrator/types'
 import type {
   CallInput,
   EvmAccountConfig,
@@ -384,15 +383,6 @@ export interface ManagedEvmAccount<
     ? NativeAddress<Vm>
     : NativeAddress<Vm> | undefined
   /**
-   * Get the account's EVM token balances across chains.
-   *
-   * This read uses the managed EVM address; it does not include Solana balances,
-   * address-only receivers, or HyperCore positions.
-   * @param onTestnets Whether to query testnet balances (default is `false`)
-   * @returns The account balances
-   */
-  getPortfolio(onTestnets?: boolean): Promise<Portfolio>
-  /**
    * Resolve the smart-session details for a set of sessions.
    * Refuses an already-enabled lifetime-budget session unless resetting its
    * budget is explicitly allowed. Nonce and enabled state are read together.
@@ -688,12 +678,6 @@ export function createAccountFacade<C extends RhinestoneAccountConfig>(
       const ctx = context('get-address')
       return workflowsFor(ctx).getAddress(ctx, referenceChain())
     }) as ManagedEvmAccount<C>['getAddress'],
-    getPortfolio(onTestnets = false) {
-      const ctx = context('get-portfolio')
-      return workflowsFor(ctx)
-        .getPortfolio(ctx, onTestnets)
-        .then((portfolio) => portfolio.tokens as unknown as Portfolio)
-    },
     getSessionDetails(sessions, options) {
       const ctx = context('get-session-details')
       return workflowsFor(ctx).getSessionDetails(ctx, sessions, options)
@@ -795,7 +779,7 @@ function findPairedWallet(source: SolanaSource) {
 export function solanaRootAuthority(
   owner: SolanaOwner,
   refuse: (message: string) => never,
-): OrchestratorSwigInitData['authority'] {
+): SwigReservationOwner {
   if (owner.type === 'passkey') {
     // Check x and y: compressing keeps only y's parity, which turns a key with
     // a wrong y into another valid point that the passkey cannot sign for.

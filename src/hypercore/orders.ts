@@ -7,10 +7,7 @@
 // still cross when the intent delivers ~30s later.
 
 import type { Hex } from 'viem'
-import type {
-  HyperCoreOrder,
-  HyperCoreOrderAction,
-} from '../clients/orchestrator/public'
+import type { HyperCoreOrder, HyperCoreOrderAction } from './actions'
 import { HyperCoreError, PerpOrderTooSmallError } from './errors'
 import type { PerpMarket, PerpPosition } from './market'
 import type { ClosePerpRequest, OpenPerpRequest } from './types'

@@ -7,21 +7,6 @@ const limits = [
   {
     name: '@rhinestone/sdk',
     path: `${packageRoot}/index.js`,
-    // Offline Solana PDA derivation includes maintained base58 and Ed25519
-    // primitives; keep their browser cost visible in the root budget.
-    // Caucasus adds runtime narrowing at the signing trust boundary and the
-    // source-selection builder, which is where the last ~1 kB went.
-    // A standalone (Solana-only) managed account adds its own facade (~0.5 kB).
-    // EVM calls after a Solana-origin delivery add their request, signing and
-    // replay paths (~0.3 kB). Swig creation adds its request builder, route
-    // validation and error mapping (~1.5 kB).
-    // The settlement/session compiler adds ~19 kB to the 85.78 kB v3 baseline.
-    // Explicit destination grants and quote consistency add 1.12 kB to the
-    // measured 107.02 kB baseline; the resulting root bundle is 108.14 kB.
-    // Swigs derived from the owner add the reservation derivation, the curve
-    // checks, the wallet guards, the refusals that name a pairing and the
-    // approval's refusal of a reservation beside an id: 0.95 kB on the
-    // 108.73 kB measured before them, for 109.68 kB.
     limit: '109.7 kB',
     import: '*',
     ignore: viem,

@@ -1,12 +1,11 @@
 import { RhinestoneSDK } from '@rhinestone/sdk'
 import {
   InvalidSolanaTransactionArtifactError,
+  isIntentIdConflictError,
+  isIntentRejectedError,
+  isIntentSubmissionFailedError,
   isInvalidSolanaTransactionArtifactError,
-  isSolanaAccountNotCreated,
-  isSolanaAuthorityChangeRefused,
-  type SolanaAccountNotCreatedError,
-  type SolanaAuthorityChangeRefusalReason,
-  type SolanaAuthorityChangeRefusedError,
+  isRetryable,
 } from '@rhinestone/sdk/errors'
 import type { EvmAccountConfig } from '@rhinestone/sdk/evm'
 import * as evmExports from '@rhinestone/sdk/evm'
@@ -95,15 +94,16 @@ async function useManagedSolanaApi() {
 }
 
 const invalidArtifact = new InvalidSolanaTransactionArtifactError('fixture')
-declare const uncreated: SolanaAccountNotCreatedError
-declare const refused: SolanaAuthorityChangeRefusedError
-const refusalReason: SolanaAuthorityChangeRefusalReason | undefined =
-  refused.reason
+declare const failure: unknown
 const recognizedErrors: boolean[] = [
   isInvalidSolanaTransactionArtifactError(invalidArtifact),
-  isSolanaAccountNotCreated(uncreated),
-  isSolanaAuthorityChangeRefused(refused),
+  isIntentIdConflictError(failure),
+  isIntentSubmissionFailedError(failure),
+  isRetryable(failure),
 ]
+const refusalReason: string | undefined = isIntentRejectedError(failure)
+  ? failure.reason
+  : undefined
 
 void useCurrentAccountApi
 void useManagedSolanaApi

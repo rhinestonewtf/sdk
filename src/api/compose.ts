@@ -6,7 +6,6 @@ import { createAccountAdapter } from '../accounts/registry'
 import { toEvmChainReference } from '../chains/caip2'
 import { getChainById } from '../chains/catalog'
 import { createBundlerClient } from '../clients/bundler/client'
-import { createConfiguredOrchestratorClient } from '../clients/orchestrator/client'
 import { createConfiguredOrchestratorV2Client } from '../clients/orchestrator-v2/client'
 import { createPaymasterClient } from '../clients/paymaster/client'
 import { createRpcPort } from '../clients/rpc/client'
@@ -91,65 +90,22 @@ import { submitUserOperation } from '../transactions/user-operations/submit'
 import type { UserOperationWorkflowContext } from '../transactions/user-operations/types'
 import type {
   AccountComposition,
-  AccountDependencyResolver,
   AccountWorkflows,
   CoreComposition,
   CoreDependencies,
-  ProjectWorkflows,
 } from './compose-types'
-import { getAppFeeBalances } from './queries/app-fees'
-import { getPortfolio } from './queries/portfolio'
-import { createSession, validateSession } from './queries/session'
-
-export type {
-  AccountComposition,
-  AccountWorkflows,
-  CoreComposition,
-  CoreCompositionFactory,
-  CoreDependencies,
-  ProjectWorkflows,
-} from './compose-types'
-
-export function createCoreComposition<CompatibilityConfig = unknown>(
-  config: ResolvedSdkConfig,
-  dependencies: CoreDependencies,
-  resolveAccountDependencies: AccountDependencyResolver<CompatibilityConfig> = () =>
-    dependencies,
-): CoreComposition<CompatibilityConfig> {
-  const project: ProjectWorkflows = {
-    splitIntents: (input) => dependencies.orchestrator.splitIntents(input),
-    getAppFeeBalances: () => getAppFeeBalances(dependencies.orchestrator),
-    createSession: (definition) =>
-      createSession({
-        orchestrator: dependencies.orchestrator,
-        rpc: dependencies.rpc,
-        environment: config.environment,
-        definition,
-      }),
-    validateSession: (definition) =>
-      validateSession({
-        orchestrator: dependencies.orchestrator,
-        rpc: dependencies.rpc,
-        environment: config.environment,
-        definition,
-      }),
-  }
-  return {
-    config,
-    project,
-    createAccount: (context) =>
-      createAccountComposition(context, resolveAccountDependencies(context)),
-  }
-}
 
 export function createConfiguredCoreComposition<CompatibilityConfig = unknown>(
   config: ResolvedSdkConfig,
 ): CoreComposition<CompatibilityConfig> {
-  return createCoreComposition<CompatibilityConfig>(
+  return {
     config,
-    createConfiguredDependencies(config),
-    (context) => createConfiguredDependencies(context.sdk),
-  )
+    createAccount: (context) =>
+      createAccountComposition(
+        context,
+        createConfiguredDependencies(context.sdk),
+      ),
+  }
 }
 
 function createConfiguredDependencies(
@@ -158,7 +114,6 @@ function createConfiguredDependencies(
   const rpc = createRpcPort(config.provider)
   const orchestratorV2 = createConfiguredOrchestratorV2Client(config)
   return {
-    orchestrator: createConfiguredOrchestratorClient(config),
     ...(orchestratorV2 ? { orchestratorV2 } : {}),
     rpc,
     intentExecutions: rpc,
@@ -191,7 +146,7 @@ function createConfiguredDependencies(
   }
 }
 
-function createAccountComposition<CompatibilityConfig>(
+export function createAccountComposition<CompatibilityConfig>(
   initialContext: AccountInvocationContext<CompatibilityConfig>,
   dependencies: CoreDependencies,
 ): AccountComposition<CompatibilityConfig> {
@@ -265,12 +220,6 @@ function createAccountComposition<CompatibilityConfig>(
         userOperationContext(context, dependencies, input.signers),
         input,
       ),
-    getPortfolio: (context, onTestnets = false) =>
-      getPortfolio({
-        account: createAccountRuntimePort(context.account, dependencies),
-        client: dependencies.orchestrator,
-        onTestnets,
-      }),
     getInitData: (context) => accountInitData(context.account),
     isDeployed: (context, chain) =>
       isAccountDeployed(context.account, chain, dependencies),

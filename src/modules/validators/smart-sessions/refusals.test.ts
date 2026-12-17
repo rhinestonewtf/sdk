@@ -167,13 +167,10 @@ describe('refusal codes', () => {
       'PRE_CLAIM_OPS_NOT_APPLICABLE',
       'NATIVE_DESTINATION_UNSUPPORTED',
       'WRAPPED_NATIVE_ZERO_CAP',
-      'WRAPPED_NATIVE_TOKEN_UNSERVED',
       'CLAIM_POLICIES_SIGNING_MODE',
       'CLAIM_POLICIES_SIGNING_WINDOW_CLOSED',
       'DUPLICATE_ERC1271_POLICY',
       'UNIVERSAL_ACTION_COPY_INVALID',
-      'UNIVERSAL_ACTION_POLICY_NO_CODE',
-      'UNIVERSAL_ACTION_COPY_CODE_MISMATCH',
       'MAX_NATIVE_FEE_NOT_POSITIVE',
       'MAX_NATIVE_FEE_NOT_APPLICABLE',
       'MULTIPLE_MAX_NATIVE_FEES',
@@ -237,7 +234,7 @@ describe('collectSessionRefusals', () => {
           'crossChainPermits: an IntentExecutor-layer permit cannot enable `signing`',
       },
     ])
-    // Each is what createSession throws once the ones before it are fixed.
+    // Each is what toSession throws once the ones before it are fixed.
     const fixes: SessionDefinition[] = [
       definition,
       session([cctp({ settlementLayers: ['CCTP', 'OFT'] })], {
@@ -422,7 +419,7 @@ describe('collectSessionRefusals', () => {
     ])
   })
 
-  // One bad permit per row: the dry run's first refusal is createSession's error.
+  // One bad permit per row: the dry run's first refusal is toSession's error.
   const cases: [string, SessionDefinition, ResolveSessionOptions?][] = [
     ['MIXED_PERMIT_KINDS', session([cctp(), permit2()])],
     ['MULTIPLE_INTENT_EXECUTOR_PERMITS', session([cctp(), cctp()])],
@@ -537,7 +534,7 @@ describe('collectSessionRefusals', () => {
     ],
   ]
   test.each(cases)(
-    '%s matches what createSession throws',
+    '%s matches what toSession throws',
     (code, definition, options = OPTIONS) => {
       const refusals = validateRefusals(definition, options)
       expect(refusals[0]).toMatchObject({
@@ -687,7 +684,7 @@ describe("refusals under settlementLayers 'all'", () => {
     },
   )
 
-  test('the dry run lists the floor drops createSession records', () => {
+  test('the dry run lists the floor drops toSession records', () => {
     const [, chain, permit] = permits[0]
     const definition = session([permit], {
       ...oneTimeUse,
@@ -728,7 +725,7 @@ describe('validateSessionDefinition access', () => {
       session([cctp()]),
       { kind: 'scoped', reason: 'settlement-scoped permit (CCTP)' },
     ],
-  ])('reports %s as createSession would', (_, definition, access) => {
+  ])('reports %s as toSession would', (_, definition, access) => {
     const validation = validateSessionDefinition(definition, OPTIONS)
     expect(validation).toMatchObject({ refusals: [], access })
     expect(validation.access).toEqual(toSession(definition, OPTIONS).access)

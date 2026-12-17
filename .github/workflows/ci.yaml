@@ -16,11 +16,6 @@ jobs:
       - name: Install the npm dependencies
         run: bun install --frozen-lockfile
 
-      - name: Verify wire types match the pinned OpenAPI document
-        run: |
-          bun run generate:wire
-          git diff --exit-code src/clients/orchestrator/wire.gen.ts
-
       - name: Build and verify every public-package reference Usage example
         timeout-minutes: 10
         run: bun run test:reference

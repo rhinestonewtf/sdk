@@ -118,8 +118,6 @@ export const SESSION_REFUSAL_CODES = {
   NATIVE_DESTINATION_UNSUPPORTED:
     'a native `to` token on a Permit2-layer permit, without `fallback`',
   WRAPPED_NATIVE_ZERO_CAP: 'a wrapped native `from` leg with maxAmount 0',
-  WRAPPED_NATIVE_TOKEN_UNSERVED:
-    "the orchestrator's /chains serves no wrapped-native token for the chain",
   CLAIM_POLICIES_SIGNING_MODE:
     "a scoped or disabled `signing` mode beside claim policies, including a Permit2-layer permit's",
   CLAIM_POLICIES_SIGNING_WINDOW_CLOSED:
@@ -128,10 +126,6 @@ export const SESSION_REFUSAL_CODES = {
     'one ERC-1271 policy installed twice, e.g. by two Permit2-layer permits',
   UNIVERSAL_ACTION_COPY_INVALID:
     'a universalActionCopies entry that is another policy or repeats',
-  UNIVERSAL_ACTION_POLICY_NO_CODE:
-    'universalAction has no code on the chain, so its copies cannot be checked',
-  UNIVERSAL_ACTION_COPY_CODE_MISMATCH:
-    'a universalActionCopies entry without the code of universalAction',
   MAX_NATIVE_FEE_NOT_POSITIVE: 'a maxNativeFee of 0 or less',
   MAX_NATIVE_FEE_NOT_APPLICABLE:
     'maxNativeFee on a chain or permit where neither LZ nor OFT settles',
@@ -157,7 +151,7 @@ export const SESSION_WARNING_CODES = {
 
 export type SessionWarningCode = keyof typeof SESSION_WARNING_CODES
 
-/** Something `createSession` accepts but that does not hold as the definition may suggest. */
+/** Something `toSession` accepts but that does not hold as the definition may suggest. */
 export interface SessionWarning {
   readonly code: SessionWarningCode
   readonly message: string
@@ -165,10 +159,10 @@ export interface SessionWarning {
   readonly permitIndex?: number
 }
 
-/** One refusal `createSession` would throw for a session definition. */
+/** One refusal `toSession` would throw for a session definition. */
 export interface SessionRefusal {
   readonly code: SessionRefusalCode
-  /** The exact message `createSession` throws. */
+  /** The exact message `toSession` throws. */
   readonly message: string
   /** The `crossChainPermits` entry refused; absent for a session-wide refusal. */
   readonly permitIndex?: number
@@ -180,9 +174,9 @@ export interface SessionRefusal {
   readonly leg?: 'from' | 'to'
 }
 
-/** What a dry run of `createSession` reports for a session definition. */
+/** What a dry run of `toSession` reports for a session definition. */
 export interface SessionValidation {
-  /** Every refusal, the first being the one `createSession` throws; empty exactly when it succeeds. */
+  /** Every refusal, the first being the one `toSession` throws; empty exactly when it succeeds. */
   readonly refusals: readonly SessionRefusal[]
   /** The created session's `access`; present only when nothing is refused. */
   readonly access?: SessionAccess
@@ -232,15 +226,15 @@ export function recover<T>(refuse: Refuse, run: () => T): T | undefined {
 export class RefusalCollectionHalted extends Error {}
 
 /** Whether `error` carries one of the published refusal codes. */
-export function isCodedRefusal(error: unknown): boolean {
+function isCodedRefusal(error: unknown): boolean {
   const code = (error as { code?: unknown } | null)?.code
   return typeof code === 'string' && Object.hasOwn(SESSION_REFUSAL_CODES, code)
 }
 
-/** A dry run's record: each refusal once, in the order they are met. */
-export function refusalLog(): {
+/** `run`'s result and every refusal it meets; no result once one is met. */
+export function collectRefusals<T>(run: (collect: Refuse) => T): {
   readonly refusals: SessionRefusal[]
-  readonly collect: Refuse
+  readonly result?: T
 } {
   const refusals: SessionRefusal[] = []
   const seen = new Set<string>()
@@ -252,22 +246,12 @@ export function refusalLog(): {
     seen.add(key)
     refusals.push(entry)
   }
-  return { refusals, collect }
-}
-
-/** `run`'s result and every refusal it meets; no result once one is met. */
-export function collectRefusals<T>(
-  run: (collect: Refuse) => T,
-  log = refusalLog(),
-): { readonly refusals: SessionRefusal[]; readonly result?: T } {
   try {
-    const result = run(log.collect)
-    return log.refusals.length
-      ? { refusals: log.refusals }
-      : { refusals: log.refusals, result }
+    const result = run(collect)
+    return refusals.length ? { refusals } : { refusals, result }
   } catch (error) {
-    if (!(error instanceof RefusalCollectionHalted)) log.collect(error)
-    return { refusals: log.refusals }
+    if (!(error instanceof RefusalCollectionHalted)) collect(error)
+    return { refusals }
   }
 }
 

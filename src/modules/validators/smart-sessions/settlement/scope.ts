@@ -185,7 +185,7 @@ export interface SettlementScopeOptions {
   readonly environment: 'production' | 'development'
   readonly account: Address | undefined
   readonly oneTimeUse: boolean
-  /** The orchestrator's `/chains` settlement addresses; IntentExecutor layers need them. */
+  /** Trusted settlement addresses for IntentExecutor layers. */
   readonly settlement?: SettlementCatalog
   /** Dry run only: receives each independent refusal instead of throwing it. */
   readonly collect?: Refuse
@@ -469,7 +469,7 @@ function scopePermit(
   if (settlement === undefined) {
     throw refusal(
       'SETTLEMENT_CATALOG_MISSING',
-      "crossChainPermits: IntentExecutor layers and 'all' (the default) need options.settlement from GET /chains; pass it or name settlementLayers, e.g. ['ACROSS']",
+      "crossChainPermits: IntentExecutor layers and 'all' (the default) need options.settlement; pass it or name settlementLayers, e.g. ['ACROSS']",
     )
   }
   // Two legs that admit the same delivery but set different floors leave the

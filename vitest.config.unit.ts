@@ -7,7 +7,6 @@ export default defineConfig({
       'scripts/architecture/**/*.test.ts',
       'scripts/sync-version.test.ts',
       'scripts/contract/**/*.test.ts',
-      'scripts/openapi/**/*.test.ts',
       'scripts/reference/**/*.test.ts',
       'test/vectors/**/*.test.ts',
     ],

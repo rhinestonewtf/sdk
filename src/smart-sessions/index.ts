@@ -123,36 +123,26 @@ function toSession<
   }) as Session
 }
 
-/** Inputs `createSession` takes from `/chains`, for the standalone `toSession` and {@link validateSession}. */
+/** Trusted inputs for offline session resolution and validation. */
 interface SessionValidationOptions {
   /** The orchestrator's settlement addresses by chain id. */
   settlement?: SettlementCatalog
-  /** The chain's wrapped-native token, as `createSession` adds it. */
+  /** The chain's wrapped-native token for native-wrap permissions. */
   wrappedNativeToken?: Address
   /** Resolve against the development deployments. */
   useDevContracts?: boolean
 }
 
 /**
- * Dry-run the resolution `createSession` runs, without network calls: return
- * every refusal it would throw for a session definition instead of throwing
- * the first. Given the same `settlement` and `wrappedNativeToken` as
- * `createSession` gets from `/chains`, the first refusal is the error that
- * resolution throws and `refusals` is empty exactly when it succeeds. When
- * nothing is refused, the result also has the session's `access` and, for a
- * settlement-scoped permit, its `settlementCoverage`.
+ * Dry-run {@link toSession} offline and collect refusals instead of throwing.
  *
- * Unlike `RhinestoneSDK.validateSession`, it does not read the
- * UniversalActionPolicy copies' code or check that `/chains` serves a
- * wrapped-native token; `createSession` does both. Problems that do not depend
- * on each other are all reported. Within one settlement layer only its first
- * refusal is, as are refusals that leave nothing to check after them (e.g. a
- * missing `to`).
+ * With the same inputs, the first refusal matches the error `toSession` throws.
+ * Neither helper verifies deployed policy bytecode or fetches chain data.
  * Removed `claimPolicies` inputs, including empty or undefined values, return a
  * refusal. Compiled `Session.claimPolicies` remains metadata for enable/sign
  * methods and must not be sent back through definition validation.
  * @param definition The new session definition, not an already-resolved artifact
- * @param options What `createSession` would take from `/chains`
+ * @param options Catalog inputs and deployment environment
  * @returns The refusals, each with its stable `code`, and, when there are none, the session's `access` and `settlementCoverage`
  */
 function validateSession<

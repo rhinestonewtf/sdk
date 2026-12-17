@@ -1,13 +1,4 @@
-# Code generation
-
-The repo generates two artifacts. Neither is hand-edited — regenerate instead.
-
-| Artifact            | Source                          | Output                          | Command              |
-| ------------------- | ------------------------------- | ------------------------------- | -------------------- |
-| SDK Reference (MDX) | JSDoc on public symbols         | `docs` repo `wallets/custom-signer/sdk-reference/` | `bun run generate:reference` |
-| Orchestrator wire types | Orchestrator OpenAPI spec   | `src/clients/orchestrator/wire.gen.ts`  | `bun run generate:wire` |
-
-## SDK Reference
+# SDK Reference generation
 
 The docs site's Wallets → Custom signer → SDK reference group is generated
 from this repo's JSDoc, so the doc comment you write on a public symbol ships
@@ -115,70 +106,3 @@ Package publication and docs synchronization have separate workflow statuses.
 A docs failure does not undo or fail an npm publication and must be repaired by
 retrying the docs-only run when appropriate or shipping an automation fix for a
 later release—never by republishing an existing version.
-
-## Orchestrator wire types
-
-`src/clients/orchestrator/wire.gen.ts` is generated from the orchestrator's
-OpenAPI document for the API version the SDK speaks (`2026-09.caucasus`) with
-`openapi-typescript`.
-
-### Motivation
-
-The generated wire types are the single source of truth for the orchestrator's
-request/response shapes. The orchestrator mappers
-(`src/clients/orchestrator/mappers.ts`, via the `wire.ts` aliases) adapt them to
-the SDK's internal types — BigInt amounts, narrowed signing requests — at one
-boundary. When the wire shape drifts, regenerating turns the change into
-a **typecheck error at the adapter boundary** instead of a runtime surprise.
-
-### How it works
-
-```bash
-bun run generate:wire                            # default: the vendored snapshot
-bun run generate:wire ./path/to/caucasus.json    # local checkout
-ORCH_OPENAPI_SPEC=<url|path> bun run generate:wire
-```
-
-Source resolves as: CLI arg → `ORCH_OPENAPI_SPEC` env → the vendored snapshot.
-Only an override resolves against your working directory; the default is
-module-relative, so generation does not depend on where you ran it from.
-
-### The vendored document
-
-`2026-09.caucasus` is now published by the orchestrator. The SDK retains the
-reviewed vendored document at `scripts/openapi/caucasus.json` as its reproducible
-input, with `scripts/openapi/provenance.json` recording the API version, upstream
-repository, ref and commit, artifact SHA-256, and generation command. The
-orchestrator generates it with its opt-in
-`scripts/generateOpenApi.ts --version 2026-09.caucasus`.
-
-The pinned document remains the accepted singular-only Caucasus artifact from
-orchestrator commit `30aa909db5053fbe67170513dfa21b4e0f984d09`; its validated
-SHA-256 remains `b2ada4e7d36cd10cc91d682fff21937d6159ca46d0800f9e7e9d32fb4cda2fcd`.
-`POST /quotes` and `POST /quotes/estimate` advertise only singular bodies, with
-numeric EVM signature modes, corrected unions, nullable fields, and documented
-errors. `WireSingularQuoteRequest` in `wire.ts` directly aliases the complete
-quote request; `mapIntentRequestToWire` returns it, preserving the structural
-check at the mapper. `provenance.test.ts` asserts the direct request schemas.
-This alignment preserves SDK runtime behavior and does not resolve the
-artifact's acknowledged upstream error-envelope and submit-coverage gaps.
-
-Both are verified before generating: a snapshot whose bytes or declared version
-disagree with the manifest fails loudly rather than producing plausible types
-against a document nobody reviewed. Change the snapshot and the manifest hash in
-the same commit.
-
-### Determinism and auto-sync
-
-Pinning the document makes regeneration deterministic: generating against a
-moving upstream would break *every* open SDK PR the moment it moved. The per-PR
-CI check (`Verify wire types match the pinned OpenAPI document`) regenerates and
-diffs, so `wire.gen.ts` only ever reflects an intentional change.
-
-Intentional, reviewed re-vendoring updates the snapshot, provenance, and
-`wire.gen.ts` together. The [`Sync wire types`](../.github/workflows/sync-wire-types.yaml)
-workflow (hourly cron + `workflow_dispatch`) opens a rolling PR from the
-immutable published source, regenerates, and typechecks. A regen that fails
-typecheck (a breaking upstream change) fails the job without opening a PR, so
-open PRs keep building until a human adapts the boundary. It never falls back
-to an older API version or an absent file.

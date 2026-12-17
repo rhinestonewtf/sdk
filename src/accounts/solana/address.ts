@@ -208,7 +208,7 @@ function locateSwigById(id: Uint8Array): SwigIdLocation {
 }
 
 /** The root a reserved Swig commits to, as `initData.authority` names it. */
-type SwigReservationOwner = {
+export type SwigReservationOwner = {
   readonly kind: keyof typeof RESERVATION_AUTHORITY_TYPES
   readonly publicKey: Hex
 }

@@ -131,13 +131,12 @@ exploration — never commit a configuration that depends on them.
 Compiler suites live in `src/modules/validators/smart-sessions/`: settlement
 selection/coverage, scoped vs open access, time windows, once burns, lifetime
 caps and installed-policy semantics. Facade coverage in `src/api/compose.test.ts`
-checks online reads/refusal order, UAP-copy verification and coherent budget
-reset consent. `src/smart-sessions/index.test.ts` checks supplied offline catalog
-options without network dependencies.
+checks coherent reads and budget reset consent. `src/smart-sessions/index.test.ts`
+checks supplied offline catalog options without network dependencies.
 
-`src/api/removed-inputs.test.ts` exercises public online and offline entrypoints
+`src/api/removed-inputs.test.ts` exercises SDK construction and offline sessions
 with widened objects, present undefined/empty keys and inherited keys. Spies
-prove no catalog, RPC, fetch, token-provider or signing effects precede refusal.
+prove no fetch, token-provider or signing effects precede refusal.
 `test/types/removed-inputs.ts` and the packed current-consumer fixture reject the
 removed auth shorthand and raw claim definitions.
 Historical claim artifacts under `test/utils/persisted-*-claims.json` and
@@ -158,30 +157,16 @@ catalog support, deployed bytecode or end-to-end settlement.
 
 ## Package contract
 
-`bun run test:contract` builds and packs the exact release baseline and the
-current worktree, then stages isolated consumer projects against both tarballs.
-Set `SDK_CONTRACT_BASE_SHA` to the comparison commit; CI pins it to the pull
-request base and installs that commit's frozen dependencies. Local runs reuse
-the existing dependency installation so the comparison remains offline.
+`bun run test:contract` packs `origin/v4` and the current worktree, then
+compiles isolated consumers against both tarballs. Use `SDK_CONTRACT_BASE_SHA`
+to pin a different v4 baseline. CI pins the pull request base and installs
+its frozen dependencies. Set `SDK_CONTRACT_INSTALL_BASE_DEPENDENCIES=1` to
+do the same locally. Otherwise both builds use the current installation.
 
-Fixture selection follows the packed package exports, not its version number:
-v2 packages expose `/utils`; v3 packages expose `/evm` and `/solana`. An
-unknown or ambiguous export shape fails the run. The first promotion compares
-the actual v2 `release` base with the v3 candidate under declared major changesets.
-Subsequent v3 patch/version-only checks use their actual `release`-line base;
-both sides compile v3 consumer fixtures and strict v3 assignability checks apply.
-Run the pre-v3 ancestor separately as an additional migration audit; it verifies
-the frozen v2 consumer without replacing the promotion-base check:
+Both v4 packages must support the execution error guards in `current-consumer.ts`.
+The `sdk-version` probe signs a local execution and checks the header on the
+intercepted `POST /intents` request. No request leaves the process.
 
-```bash
-SDK_CONTRACT_BASE_SHA=1529637ccc2553b28bfcba3adb8bf6ac40285228 \
-SDK_CONTRACT_INSTALL_BASE_DEPENDENCIES=1 bun run test:contract
-```
-
-`legacy-consumer.ts` intentionally retains the old shorthand for a genuine v2
-baseline only. V3 fixtures use nested auth, and current-package negative probes
-must continue to reject the removed inputs. A size failure is separate from
-consumer compilation; do not suppress it to make the migration look green.
 The command validates:
 
 - every published subpath resolves, its declaration file exists, and its runtime

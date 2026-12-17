@@ -1,5 +1,5 @@
 import type { Address } from 'viem'
-import type { HyperCoreAction } from '../clients/orchestrator/public'
+import type { HyperCoreAction } from './actions'
 import { NoOpenPerpPositionError } from './errors'
 import {
   getPerpMarket,

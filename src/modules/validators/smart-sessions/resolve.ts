@@ -62,7 +62,6 @@ import {
   type Refuse,
   recover,
   refusal,
-  type refusalLog,
   refuser,
   SESSION_REFUSAL_CODES,
   type SessionValidation,
@@ -216,13 +215,11 @@ export interface ResolveSessionOptions {
   // The chain's wrapped-native token address. Provide it to permit the
   // native-wrap `deposit()` action; omit for a fully offline, pure build.
   readonly wrappedNativeToken?: Address
-  // The orchestrator's `/chains` settlement addresses. IntentExecutor-layer
-  // permits (other than SAME_CHAIN_IE) and `swap.stableFloor` need them;
-  // `createSession` passes them.
+  // Required for IntentExecutor layers other than SAME_CHAIN_IE and for stable floors.
   readonly settlement?: SettlementCatalog
 }
 
-export function assertSessionDefinitionInput(definition: object): void {
+function assertSessionDefinitionInput(definition: object): void {
   if ('claimPolicies' in definition) {
     throw refusal(
       'REMOVED_CLAIM_POLICIES_INPUT',
@@ -245,11 +242,9 @@ export function resolveSessionData(
 export function validateSessionDefinition(
   definition: SessionDefinition,
   options: ResolveSessionOptions = {},
-  log?: ReturnType<typeof refusalLog>,
 ): SessionValidation {
-  const { refusals, result } = collectRefusals(
-    (collect) => resolveSession(definition, options, collect),
-    log,
+  const { refusals, result } = collectRefusals((collect) =>
+    resolveSession(definition, options, collect),
   )
   const warnings = [
     ...sessionWarnings(definition),
@@ -596,7 +591,7 @@ function resolveSession(
         )
       : undefined
   // The orchestrator wraps native funding of a wrapped native `from` leg. The
-  // address comes from `/chains`, so the wrap is granted only within that
+  // address comes from the caller, so the wrap is granted only within that
   // leg's cap.
   const wrapped = options.wrappedNativeToken
   const wrapCap =
@@ -807,8 +802,7 @@ function resolveSession(
   )
   const injectedActions: SessionAction[] = [
     // Native-wrap `deposit()` is only permitted when the caller supplies the
-    // chain's wrapped-native token (e.g. via `RhinestoneSDK.createSession`,
-    // which resolves it from `/chains`). Dropped for a restricted session so it
+    // chain's wrapped-native token. Dropped for a restricted session so it
     // can't add an unrequested sudo action beyond the caller's permissions.
     ...(options.wrappedNativeToken && !restricted
       ? [
@@ -1569,7 +1563,6 @@ export function sessionPolicyAddresses(
     (universalAction !== undefined &&
       universalAction.toLowerCase() !==
         UNIVERSAL_ACTION_POLICY_ADDRESS.toLowerCase()) ||
-    // resolve refuses it; this only spares createSession a code check first.
     definition.saltMode === 'v1' ||
     !UNIVERSAL_ACTION_POLICY_COPY_CHAINS.has(definition.chain.id) ||
     !sessionPermits(definition).some(isSettlementScopedPermit)

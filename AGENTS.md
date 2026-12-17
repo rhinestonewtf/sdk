@@ -12,7 +12,7 @@ Docs: https://docs.rhinestone.dev/smart-wallet
 - `bun run test` - Run tests (vitest).
 - `bun run test:coverage:pure` - Run the pure-core coverage gate.
 - `bun run test:types` - Compile consumer-facing public type fixtures.
-- `bun run test:contract` - Compare the packed package with the release baseline.
+- `bun run test:contract` - Compare the packed package with `origin/v4`.
 - `bun run test:integration` - Run the Base Sepolia execution fork with Anvil.
 - `bun run check` - Lint and format (biome)
 - `bun run check:architecture` - Enforce dependency direction, import boundaries, and host-independent ordering.
@@ -31,7 +31,7 @@ Docs: https://docs.rhinestone.dev/smart-wallet
 - [Architecture](docs/architecture.md) — layering and transaction flow
 - [Testing](docs/testing.md) — unit, type and fork integration tests
 - [Session migration](docs/session-migration.md) — removed inputs, compiler defaults, and persisted grants
-- [Code generation](docs/codegen.md) — SDK Reference and orchestrator wire types
+- [Code generation](docs/codegen.md) — SDK Reference
 
 Keep these in sync with the code — update the relevant doc in the same PR as any change it covers.
 
@@ -64,7 +64,7 @@ Merging the promotion PR publishes nothing. It opens a Changesets `Release` PR, 
 - `src/package.json` is the published manifest.
 - Use viem types for addresses, chains, and hex values
 - Ordering and case conversion must never depend on the host locale — sort hex values with `compareHexValues` and use the default `.sort()` comparator or `toLowerCase`/`toUpperCase` elsewhere; `check:architecture` rejects `localeCompare`, `toLocale*Case`, and `Intl.Collator` in `src/`
-- Put project-scoped methods such as `getAppFeeBalances` on `RhinestoneSDK`. Put operations that require an account address, owners or onchain account state on `RhinestoneAccount`.
+- Put project-scoped methods on `RhinestoneSDK`. Put operations that require an account address, owners or onchain account state on `RhinestoneAccount`.
 - Account implementations live in `/src/accounts/adapters/*.ts`
 - Public API is the union of the explicit exports from `src/index.ts` and the subpath exports in `src/package.json` (`/actions`, `/errors`, `/evm`, `/solana`, `/jwt-server`, `/smart-sessions`, etc.) — adding, renaming, or removing exports is a breaking change. Determine root exports from export declarations or the packed package; a symbol imported into `src/index.ts` only for use in a public signature is not itself a named export.
 - When changing the public surface (types, exports, account/action APIs, config, errors, defaults), use the `dx` skill to keep it safe and ergonomic to integrate
@@ -77,4 +77,4 @@ Unit tests live next to source as `*.test.ts`; run a single file with `bun run t
 
 ## Code generation
 
-The SDK Reference (from JSDoc) and the orchestrator wire types (from the OpenAPI document) are both generated — don't hand-edit. Regenerate with `bun run generate:reference` and `bun run generate:wire`. The orchestrator document is vendored at `scripts/openapi/` with a provenance manifest; change the snapshot and its hash together. See [docs/codegen.md](docs/codegen.md). When writing the JSDoc that feeds the reference, use the `jsdoc` skill.
+Generate the SDK Reference from JSDoc with `bun run generate:reference`. See [docs/codegen.md](docs/codegen.md) and use the `jsdoc` skill.

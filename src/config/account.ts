@@ -15,10 +15,6 @@ import type {
 import type { WebAuthnAccount } from 'viem/account-abstraction'
 import type { AccountType } from '../accounts/types'
 import type { SolanaAddress } from '../chains/non-evm'
-import type {
-  SwapQuoter,
-  SwapQuoterFilter,
-} from '../clients/orchestrator/public'
 import type { HyperliquidConfig } from '../hypercore/market'
 import type {
   ClosePerpRequest,
@@ -289,8 +285,8 @@ interface Permit2ClaimPolicy {
  *   CCTP) settle by the account executing the call. Naming any of them makes
  *   the permit **settlement-scoped**: the session may only make those layers'
  *   calls and their approve, with the `from` token, the `to` chains and
- *   recipients, and `maxAmount` pinned in the calldata. Their addresses come
- *   from `GET /chains`, so create these sessions with `sdk.createSession`.
+ *   recipients, and `maxAmount` pinned in the calldata. Pass their addresses
+ *   in `options.settlement` to `toSession`.
  *
  *   A permit may name several of `CCTP`, `OFT`, `ECO_IE` and `LZ`, and each
  *   must be able to settle it on the session's chain. `maxAmount` caps each
@@ -328,7 +324,7 @@ interface Permit2ClaimPolicy {
  *   `UNCAPPED_ACROSS_ROUTE`): set `maxAmount` on each `from`
  *   leg, or name the other layers to leave it out. It never includes `SAME_CHAIN_IE`, is refused
  *   when no layer qualifies, and refuses a dropped `ECO_IE` when `maxFeeBps`
- *   is set. It resolves against `GET /chains` and the clock at creation, so
+ *   is set. It resolves against the supplied catalog and the clock at creation, so
  *   store the created session rather than rebuilding it from `'all'`. A
  *   permit without `fallback` that names no layer gets `'all'`.
  *
@@ -434,7 +430,7 @@ interface FromLeg {
    * pass `allowBudgetReset`. Disabling it and enabling it again also starts
    * a fresh budget, by the owner's choice. Build the session once and store it: a
    * definition using `'all'` or naming no layers resolves against
-   * `GET /chains` and the clock, so rebuilding it can give another
+   * the supplied catalog and the clock, so rebuilding it can give another
    * permissionId, whose enable starts a new budget beside what the old
    * session has left.
    *
@@ -537,7 +533,7 @@ interface CrossChainPermissionInput {
    * session sets `fallback`. A wrapped native `from` leg with a `maxAmount`
    * also gets the wrapped native `deposit()`, its value capped at that amount,
    * so native funds can be wrapped; the wrapped native address comes from
-   * the orchestrator's `GET /chains`, which `sdk.createSession` reads.
+   * `options.wrappedNativeToken` passed to `toSession`.
    */
   from?: FromLeg | FromLeg[]
   /**
@@ -593,8 +589,7 @@ interface CrossChainPermissionInput {
   allowRecipientNotAccount?: boolean
   /**
    * Settlement layers this session is permitted to use. Omit (or pass
-   * `[]`) for `'all'`, which resolves against `GET /chains`: create the
-   * session with `sdk.createSession`, or pass `settlement` to `toSession`.
+   * `[]`) for `'all'`, which requires passing `settlement` to `toSession`.
    * With `fallback`, which `'all'` cannot share a session with, omitting it
    * means `ACROSS`. Without `fallback`, the only Permit2 layer a permit may
    * name is `ACROSS`, alone or beside IntentExecutor layers.
@@ -649,8 +644,7 @@ interface CrossChainPermissionInput {
    *   serves for these layers (USD stablecoins today) and lists in
    *   `settlement.usdStablecoins` with 6 or 18 decimals; the cap is scaled to
    *   them. All `from` tokens on the chain must have the same decimals.
-   * - The fee addresses come from the orchestrator's `GET /chains`, so create
-   *   the session with `sdk.createSession`.
+   * - Pass fee addresses in `options.settlement` to `toSession`.
    * - The orchestrator sizes the paymaster approve and callback at the refund
    *   ceiling (about 1.8x the gas estimate) and the fee transfer at the full
    *   fee. An intent whose ceiling or fee exceeds the remaining cap (e.g.
@@ -895,8 +889,8 @@ interface SessionPolicyAddresses {
    * action's AND-only ArgPolicy is then installed as UniversalActionPolicy
    * configs of up to 16 rules each, one per deployment, which can lower the
    * storage written at enable; it stays an ArgPolicy when there are too few.
-   * `sdk.createSession` checks each copy holds `universalAction`'s code;
-   * `toSession` cannot. Not available with `saltMode: 'v1'`. Defaults to the
+   * Verify each copy holds `universalAction`'s code before calling
+   * `toSession`. Not available with `saltMode: 'v1'`. Defaults to the
    * three deployed copies for a session with an IntentExecutor-layer
    * `crossChainPermits` entry on a chain that has them, unless
    * `universalAction` is overridden; otherwise none. Set `[]` to opt out.
@@ -983,13 +977,15 @@ type SessionSigning =
  *
  * @example
  * ```ts
- * const session = await sdk.createSession({
+ * import { toSession } from '@rhinestone/sdk/smart-sessions'
+ *
+ * const session = toSession({
  *   chain: plasma,
  *   owners: { type: 'ecdsa', accounts: [sessionKey] },
  *   swap: {
  *     sell: { token: usdc, maxTotal: parseUnits('1000', 6) },
  *     buy: { token: usdt0 },
- *     to: account.address,
+ *     to: account.getAddress('evm'),
  *     via: [zeroEx({ settler })],
  *   },
  * })
@@ -1072,9 +1068,8 @@ interface SwapScope<TChainId extends number = number> {
    * the session; exact-in and exact-out keep separate swap counters.
    *
    * Requires one sell token, `sell.maxTotal`, both tokens among the USD
-   * stablecoins the orchestrator serves for the chain (`/chains`
-   * `settlement.usdStablecoins`, so create the session with
-   * `sdk.createSession`), and the Rhinestone Swapper as the only venue — a
+   * stablecoins supplied for the chain in `options.settlement`
+   * (`usdStablecoins`), and the Rhinestone Swapper as the only venue — a
    * direct aggregator call would bypass the floor. It also refuses `signing`,
    * `crossChainPermits` and any other action on the sell
    * token, Permit2 or the Swapper, and salts the session so it never shares a
@@ -1121,10 +1116,9 @@ interface SessionDefinition<
    * settlement needs. A session holding one is scoped to those actions (see
    * `fallback`).
    * See {@link CrossChainPermissionInput}. A permit naming `CCTP`, `OFT`,
-   * `ECO_IE` or `LZ` needs `sdk.createSession`, which supplies the addresses
-   * it pins from the orchestrator's `GET /chains`. To see every refusal at
-   * once, each with a stable `code`, call `sdk.validateSession`
-   * (or `validateSession` from `@rhinestone/sdk/smart-sessions`).
+   * `ECO_IE` or `LZ` needs the addresses in `options.settlement`. To see
+   * refusals with stable codes, call `validateSession` from
+   * `@rhinestone/sdk/smart-sessions` with the same options as `toSession`.
    */
   crossChainPermits?: readonly CrossChainPermissionInput[]
   /**
@@ -1463,7 +1457,7 @@ interface RhinestoneSDKConfigBase {
   hyperliquid?: HyperliquidConfig
   /**
    * @internal
-   * Optional orchestrator URL override for internal testing - do not use
+   * Legacy managed Solana environment check. Does not override the v2 endpoint.
    */
   endpointUrl?: string
   /**
@@ -1680,8 +1674,6 @@ export type {
   SolanaStandaloneAccountConfig,
   SingleSessionSignerSet,
   StartaleAccount,
-  SwapQuoter,
-  SwapQuoterFilter,
   SwapScope,
   TokenSymbol,
   ToLeg,

@@ -59,16 +59,50 @@ if (mode === 'exports') {
     )
   }
 } else if (mode === 'sdk-version') {
+  const { encodeFunctionResult, multicall3Abi, toHex } = await import('viem')
+  const { privateKeyToAccount } = await import('viem/accounts')
+  const { baseSepolia } = await import('viem/chains')
+  const rpc = 'https://rpc.invalid/'
+  const responses = {
+    eth_chainId: toHex(baseSepolia.id),
+    eth_getCode: '0x6000',
+    eth_call: encodeFunctionResult({
+      abi: multicall3Abi,
+      functionName: 'aggregate3',
+      result: [{ success: true, returnData: toHex(1n, { size: 32 }) }],
+    }),
+    eth_getBlockByNumber: { number: '0x1', timestamp: '0x1' },
+  }
   let header
-  globalThis.fetch = async (_url, init) => {
+  globalThis.fetch = async (url, init) => {
+    const body = JSON.parse(init.body)
+    if (String(url) === rpc) {
+      const { id, method } = body
+      if (!Object.hasOwn(responses, method))
+        throw new Error(`Unexpected RPC: ${method}`)
+      return Response.json({ jsonrpc: '2.0', id, result: responses[method] })
+    }
+    if (new URL(url).pathname !== '/intents' || init.method !== 'POST') {
+      throw new Error(`Unexpected SDK request: ${url}`)
+    }
     header = new Headers(init.headers).get('x-sdk-version')
-    return new Response('{}', { status: 404 })
+    return Response.json({ intentId: body.intentId }, { status: 201 })
   }
   const { RhinestoneSDK } = await import(manifest.name)
   const sdk = new RhinestoneSDK({
     auth: { mode: 'apiKey', apiKey: 'version-probe' },
+    useDevContracts: true,
+    provider: { type: 'custom', urls: { [baseSepolia.id]: rpc } },
   })
-  await sdk.getAppFeeBalances().catch(() => {})
+  const owner = privateKeyToAccount(`0x${'11'.repeat(32)}`)
+  const account = await sdk.createAccount({
+    evm: { owners: { type: 'ecdsa', accounts: [owner] } },
+  })
+  const prepared = await account.prepareExecution({
+    chain: baseSepolia,
+    calls: [{ to: owner.address, data: '0x1234' }],
+  })
+  await account.submitExecution(await account.signExecution(prepared))
   if (!header) throw new Error('SDK made no versioned request')
   process.stdout.write(JSON.stringify(header))
 } else if (mode === 'compatibility-values') {
