@@ -85,8 +85,9 @@ with the 3-minute default timeout a dropped execution usually ends in
 `WaitForExecutionTimeoutError`; callers who need a definitive answer pass a
 longer `timeout`.
 
-The SDK never re-signs on its own. After `submission_failed` or a request
-timeout the intent may still execute, and resending its ID only conflicts.
+The SDK never re-signs on its own. After `submission_failed`, `intent_changed`
+or a request timeout the intent may still execute, and resending its ID only
+conflicts.
 With `replace`, `submitExecution` waits under the same rule, for at most an
 hour, then calls `replace` once and submits its result: a new intent ID on the
 same chain for the same account. Everything else is surfaced unchanged.

@@ -794,41 +794,52 @@ describe('submission and onchain tracking', () => {
     )
   })
 
-  test('a successful replacement returns its own wait handle', async () => {
-    const { account, chain, orchestrator, sign } = await tracked()
-    const signed = await sign()
-    orchestrator.respond(() => errorResponse(500, 'submission_failed'))
-    chain.latest = afterExpiry(signed)
-    chain.finalized = chain.latest
-    const replacement = await sign()
-    const submitted = await account.submitExecution(signed, {
-      replace: async () => replacement,
-    })
-    expect(
-      orchestrator.requests.map(({ body }) => BigInt(body.intentId)),
-    ).toEqual([signed.intentId, replacement.intentId])
-    expect(submitted.intentId).toBe(replacement.intentId)
-    expect(submitted.expires).toBe(replacement.expires)
-    chain.logs.push(fill(replacement, chain.latest.number))
-    await expect(account.waitForExecution(submitted)).resolves.toEqual({
-      transactionHash: keccak256(toHex(replacement.intentId)),
-    })
-  })
+  const unconfirmed = [
+    [500, 'submission_failed'],
+    [409, 'intent_changed'],
+  ] as const
 
-  test('recovers the original fill from a block that is not final yet without re-signing', async () => {
-    const { account, chain, orchestrator, sign } = await tracked()
-    const signed = await sign()
-    orchestrator.respond(() => errorResponse(500, 'submission_failed'))
-    chain.latest = { number: 18n, timestamp: 1n }
-    chain.logs.push(fill(signed, 18n))
-    const replace = vi.fn(sign)
-    const submitted = await account.submitExecution(signed, { replace })
-    expect(submitted.intentId).toBe(signed.intentId)
-    expect(replace).not.toHaveBeenCalled()
-    await expect(account.waitForExecution(submitted)).resolves.toEqual({
-      transactionHash: keccak256(toHex(signed.intentId)),
-    })
-  })
+  test.each(unconfirmed)(
+    'a successful replacement after a %i %s returns its own wait handle',
+    async (status, code) => {
+      const { account, chain, orchestrator, sign } = await tracked()
+      const signed = await sign()
+      orchestrator.respond(() => errorResponse(status, code))
+      chain.latest = afterExpiry(signed)
+      chain.finalized = chain.latest
+      const replacement = await sign()
+      const submitted = await account.submitExecution(signed, {
+        replace: async () => replacement,
+      })
+      expect(
+        orchestrator.requests.map(({ body }) => BigInt(body.intentId)),
+      ).toEqual([signed.intentId, replacement.intentId])
+      expect(submitted.intentId).toBe(replacement.intentId)
+      expect(submitted.expires).toBe(replacement.expires)
+      chain.logs.push(fill(replacement, chain.latest.number))
+      await expect(account.waitForExecution(submitted)).resolves.toEqual({
+        transactionHash: keccak256(toHex(replacement.intentId)),
+      })
+    },
+  )
+
+  test.each(unconfirmed)(
+    'recovers the original fill after a %i %s without re-signing',
+    async (status, code) => {
+      const { account, chain, orchestrator, sign } = await tracked()
+      const signed = await sign()
+      orchestrator.respond(() => errorResponse(status, code))
+      chain.latest = { number: 18n, timestamp: 1n }
+      chain.logs.push(fill(signed, 18n))
+      const replace = vi.fn(sign)
+      const submitted = await account.submitExecution(signed, { replace })
+      expect(submitted.intentId).toBe(signed.intentId)
+      expect(replace).not.toHaveBeenCalled()
+      await expect(account.waitForExecution(submitted)).resolves.toEqual({
+        transactionHash: keccak256(toHex(signed.intentId)),
+      })
+    },
+  )
 
   test('a failed replacement never triggers another signature', async () => {
     const { account, chain, orchestrator, sign } = await tracked()

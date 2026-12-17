@@ -188,6 +188,14 @@ describe('orchestrator-v2 client', () => {
         sdkCode: 'INTERNAL_ERROR',
       },
       {
+        status: 409,
+        code: 'intent_changed',
+        message: 'intent 42 changed since it was loaded',
+        type: IntentSubmissionFailedError,
+        base: OrchestratorError,
+        sdkCode: 'INTERNAL_ERROR',
+      },
+      {
         status: 500,
         code: 'internal_error',
         message: 'the intent could not be stored',
@@ -222,17 +230,15 @@ describe('orchestrator-v2 client', () => {
     )
 
     test('keeps a failed submission out of automatic retries', async () => {
-      const respond = (code: string) =>
+      const respond = (code: string, status = 500) =>
         rejection(
           client(async () =>
-            Response.json(
-              { code, message: '', details: null },
-              { status: 500 },
-            ),
+            Response.json({ code, message: '', details: null }, { status }),
           ).submitIntent(intent),
         )
 
       expect(isRetryable(await respond('submission_failed'))).toBe(false)
+      expect(isRetryable(await respond('intent_changed', 409))).toBe(false)
       expect(isRetryable(await respond('internal_error'))).toBe(true)
     })
 
