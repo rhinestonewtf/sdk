@@ -56,7 +56,9 @@ import {
   isExecutionError,
   isExecutionExpiredError,
   isInvalidOperationExpiryError,
+  isSolanaInstructionNotSupportedError,
   isWaitForExecutionTimeoutError,
+  SolanaInstructionNotSupportedError,
   WaitForExecutionTimeoutError,
 } from './execution'
 
@@ -93,8 +95,10 @@ export {
   isCallValueNotSupportedError,
   isExecutionExpiredError,
   isInvalidOperationExpiryError,
+  isSolanaInstructionNotSupportedError,
   isWaitForExecutionTimeoutError,
   isExecutionError,
+  SolanaInstructionNotSupportedError,
   ExecutionError,
   WaitForExecutionTimeoutError,
   // Orchestrator

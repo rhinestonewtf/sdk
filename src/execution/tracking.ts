@@ -70,12 +70,23 @@ export async function trackExecution(
   execution: SubmittedIntentExecution,
   timeout: number,
 ): Promise<ExecutionOutcome> {
-  const polling = pollExecution(context, execution, timeout)
+  return boundPolling(
+    context.clock,
+    pollExecution(context, execution, timeout),
+    timeout,
+  )
+}
+
+export async function boundPolling<T>(
+  clock: ClockPort,
+  polling: Promise<T>,
+  timeout: number,
+): Promise<T | { readonly status: 'timeout' }> {
   const limit = timeout > 0 ? timeout : 0
   if (limit > MAX_TIMER_MS) return polling
   const timedOut = new Error()
   try {
-    return await context.clock.timeout(polling, limit, () => timedOut)
+    return await clock.timeout(polling, limit, () => timedOut)
   } catch (error) {
     if (error === timedOut) return { status: 'timeout' }
     throw error

@@ -7,6 +7,7 @@ import { toEvmChainReference } from '../chains/caip2'
 import { getChainById } from '../chains/catalog'
 import { createConfiguredOrchestratorV2Client } from '../clients/orchestrator-v2/client'
 import { createRpcPort } from '../clients/rpc/client'
+import { createSolanaRpcPort } from '../clients/solana/client'
 import {
   accountMaterial,
   createStaticAccountRuntime,
@@ -22,7 +23,9 @@ import {
   signIntentExecutorOperation,
 } from '../execution/operation'
 import { submitIntentExecution } from '../execution/submission'
+import type { SwigExecutionContext } from '../execution/swig'
 import {
+  type ClockPort,
   type ExecutionTrackingContext,
   waitForIntentExecution,
 } from '../execution/tracking'
@@ -92,6 +95,26 @@ export function createConfiguredCoreComposition<CompatibilityConfig = unknown>(
   }
 }
 
+const systemClock: ClockPort = {
+  now: () => Date.now(),
+  sleep: (milliseconds) =>
+    new Promise((resolve) => setTimeout(resolve, milliseconds)),
+  timeout: (promise, milliseconds, error) =>
+    new Promise((resolve, reject) => {
+      const timer = setTimeout(() => reject(error()), milliseconds)
+      promise.then(
+        (value) => {
+          clearTimeout(timer)
+          resolve(value)
+        },
+        (reason) => {
+          clearTimeout(timer)
+          reject(reason)
+        },
+      )
+    }),
+}
+
 function createConfiguredDependencies(
   config: ResolvedSdkConfig,
 ): CoreDependencies {
@@ -101,25 +124,18 @@ function createConfiguredDependencies(
     ...(orchestratorV2 ? { orchestratorV2 } : {}),
     rpc,
     intentExecutions: rpc,
-    clock: {
-      now: Date.now,
-      sleep: (milliseconds) =>
-        new Promise((resolve) => setTimeout(resolve, milliseconds)),
-      timeout: (promise, milliseconds, error) =>
-        new Promise((resolve, reject) => {
-          const timer = setTimeout(() => reject(error()), milliseconds)
-          promise.then(
-            (value) => {
-              clearTimeout(timer)
-              resolve(value)
-            },
-            (reason) => {
-              clearTimeout(timer)
-              reject(reason)
-            },
-          )
-        }),
-    },
+    clock: systemClock,
+  }
+}
+
+export function createSwigDependencies(
+  config: ResolvedSdkConfig,
+): Pick<SwigExecutionContext, 'rpc' | 'orchestratorV2' | 'clock'> {
+  const orchestratorV2 = createConfiguredOrchestratorV2Client(config)
+  return {
+    rpc: createSolanaRpcPort(),
+    clock: systemClock,
+    ...(orchestratorV2 ? { orchestratorV2 } : {}),
   }
 }
 

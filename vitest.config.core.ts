@@ -22,6 +22,7 @@ const boundaryTestGlobs = [
   'src/api/removed-inputs.test.ts',
   'src/api/erc1271.test.ts',
   'src/api/execution.test.ts',
+  'src/api/solana-execution.test.ts',
   'src/api/compose.test.ts',
   'src/api/project-mappers.test.ts',
   'src/actions/**/*.test.ts',

@@ -159,6 +159,30 @@ export const exampleContexts: Record<string, ExampleContext[]> = {
   'evm/to-view-only-account': [
     context(`${sdk}declare const userAddress: Address\n`),
   ],
+  'solana/execution/prepare-execution': [
+    context(
+      `${solana}declare const instruction: import('@rhinestone/sdk/solana').SolanaInstruction\n`,
+      "type Prepared = Assert<Equal<typeof prepared, import('@rhinestone/sdk/solana').PreparedSolanaExecution>>",
+    ),
+  ],
+  'solana/execution/sign-execution': [
+    context(
+      `${solana}declare const prepared: import('@rhinestone/sdk/solana').PreparedSolanaExecution\n`,
+      "type Signed = Assert<Equal<typeof signed, import('@rhinestone/sdk/solana').SignedSolanaExecution>>",
+    ),
+  ],
+  'solana/execution/submit-execution': [
+    context(
+      `${solana}declare const signed: import('@rhinestone/sdk/solana').SignedSolanaExecution\n`,
+      "type Submitted = Assert<Equal<typeof submitted, import('@rhinestone/sdk/solana').SubmittedSolanaExecution>>",
+    ),
+  ],
+  'solana/execution/wait-for-execution': [
+    context(
+      `${solana}declare const submitted: import('@rhinestone/sdk/solana').SubmittedSolanaExecution\n`,
+      'type Receipt = Assert<Equal<typeof signature, string>>',
+    ),
+  ],
   'solana/solana-address': [context('declare const value: string\n')],
   'solana/create-solana-swig-id': [context('')],
 }

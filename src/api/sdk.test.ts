@@ -78,8 +78,8 @@ describe('RhinestoneSDK', () => {
     })
     expect(standalone.getAddress('solana')).toBe(combined.getAddress('solana'))
     expect(standalone.config.solana.swig).toBe(combined.config.solana.swig)
-    expect('prepareExecution' in standalone).toBe(false)
-    expect('prepareExecution' in combined).toBe(true)
+    expect('isDeployed' in standalone).toBe(false)
+    expect('isDeployed' in combined).toBe(true)
   })
 
   test.each([

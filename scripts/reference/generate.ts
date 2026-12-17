@@ -111,6 +111,7 @@ function buildNameToPage(): Map<string, string | null> {
         const page = pagePath(node, trail)
         const name = node.symbol
         map.set(name, map.has(name) ? null : page)
+        if (node.container) map.set(`${node.container}#${name}`, page)
       }
     }
   }
@@ -208,7 +209,9 @@ const UNDOCUMENTED_OK = new Set<string>([
 ])
 
 function warnMissingCoverage(): string[] {
-  const documented = new Set(nameToPage.keys())
+  const documented = new Set(
+    [...nameToPage.keys()].map((key) => key.split('#').at(-1)),
+  )
   const containers = new Set<string>()
   const modules = new Set<string>()
   const walk = (nodes: Node[]) => {

@@ -23,6 +23,11 @@ In sponsored execution tests, advance the clock and the two chain heads
 independently. A timeout cannot prove expiry. A reorg can move a fill into
 an already scanned block, so replacement requires a full rescan after finality.
 
+Swig signing tests compare every instruction byte with `@swig-wallet/lib`, a
+pinned dev dependency, over random roles and instructions. Solana execution
+tests run through `RhinestoneSDK.createAccount` against `test/fakes/solana-rpc.ts`,
+which advances the confirmed and finalized slots independently.
+
 The pure-core gate requires 95% statements, lines, and functions and 90%
 branches. Contract-only files are excluded. The architecture check rejects
 forbidden layer edges, concrete-client imports, published-barrel imports, and

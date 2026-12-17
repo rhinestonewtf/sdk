@@ -104,10 +104,19 @@ function assertNotPairedWallet(
   }
 }
 
+interface ResolvedSolanaAccount {
+  readonly config: Readonly<SolanaAccountConfig>
+  readonly address: SolanaAddress
+  readonly managed?: {
+    readonly owner: SolanaOwner
+    readonly swig: SolanaAddress
+  }
+}
+
 export function resolveSolanaAccount(
   value: unknown,
   evmAddresses: () => readonly Address[],
-): { config: Readonly<SolanaAccountConfig>; address: SolanaAddress } {
+): ResolvedSolanaAccount {
   const input = record(value, 'Solana configuration')
   if (Object.hasOwn(input, 'address')) {
     exactKeys(input, ['address'], 'Solana receiver')
@@ -126,6 +135,7 @@ export function resolveSolanaAccount(
     return {
       config: Object.freeze({ owner, swig: derived.swig }),
       address: derived.wallet,
+      managed: { owner, swig: derived.swig },
     }
   }
 
@@ -146,5 +156,6 @@ export function resolveSolanaAccount(
   return {
     config: Object.freeze({ owner, swig }),
     address: locateSwigWallet(swig).address,
+    managed: { owner, swig },
   }
 }
