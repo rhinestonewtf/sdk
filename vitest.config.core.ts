@@ -9,7 +9,6 @@ const coreDirectories = [
   'execution',
   'modules',
   'signing',
-  'transactions',
 ] as const
 
 const sourceGlobs = coreDirectories.map(
@@ -20,6 +19,7 @@ const testGlobs = coreDirectories.map(
 )
 const boundaryTestGlobs = [
   'src/api/account.test.ts',
+  'src/api/removed-inputs.test.ts',
   'src/api/erc1271.test.ts',
   'src/api/execution.test.ts',
   'src/api/compose.test.ts',
@@ -58,10 +58,6 @@ export default defineConfig({
         'src/signing/signers/registry.ts',
         'src/signing/signers/wallet-chain.ts',
         'src/signing/signers/webauthn.ts',
-        'src/transactions/user-operations/prepare.ts',
-        'src/transactions/user-operations/send.ts',
-        'src/transactions/user-operations/sign.ts',
-        'src/transactions/user-operations/submit.ts',
         ...transitionalLegacyFiles,
       ],
       reporter: ['text', 'json-summary'],

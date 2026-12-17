@@ -62,7 +62,7 @@ source-alias typechecking, or execute snippets that can submit transactions.
 
 Hot path only: entry points, the account instance, actions, and the
 `/solana` and `/evm` helpers. Types,
-errors, `jwt-server`, and the standalone `/smart-sessions` module are out of
+errors and the standalone `/smart-sessions` module are out of
 scope. Edit `manifest.ts` to change what is documented and how it is grouped —
 the mapping is **curated, not automatic**, so the generator warns when a public
 export in an already-documented module is missing from `manifest.ts`; add new

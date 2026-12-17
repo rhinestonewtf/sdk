@@ -1,52 +1,30 @@
 import { RhinestoneSDK } from './api/sdk'
-import {
-  hyperCorePerp,
-  hyperCoreSpot,
-  stellarMainnet,
-  tronMainnet,
-} from './chains/non-evm'
+import { tronMainnet } from './chains/non-evm'
 
-export {
-  RhinestoneSDK,
-  // Non-viem destination chain descriptors (Tron, Stellar, HyperCore); Solana
-  // lives in `@rhinestone/sdk/solana`
-  hyperCorePerp,
-  hyperCoreSpot,
-  stellarMainnet,
-  tronMainnet,
-}
+export { RhinestoneSDK, tronMainnet }
 
 export type { RhinestoneAccount, RhinestoneAccountBase } from './api/account'
 export type {
   DestinationChain,
-  HyperCoreChain,
   NonEvmAddress,
   NonEvmChain,
-  StellarChain,
   TronChain,
 } from './chains/non-evm'
 export type {
   AccountProviderConfig,
   AccountType,
-  BundlerConfig,
   Call,
   CallInput,
   ChainSessionConfig,
-  ClosePerpRequest,
   CrossChainPermissionInput,
   CrossChainPermit,
   CrossChainSettlementLayer,
   DroppedSettlementLayer,
   FromLeg,
-  GuardiansSignerSet,
-  HyperCoreOptions,
-  HyperliquidConfig,
   MultiFactorValidatorConfig,
-  OpenPerpRequest,
   OwnableValidatorConfig,
   OwnerSet,
   ParamConstraint,
-  PaymasterConfig,
   Permission,
   PermissionFunctionConfig,
   Permit2ClaimPolicy,
@@ -80,19 +58,6 @@ export type {
   WaitForExecutionOptions,
 } from './execution/types'
 export type {
-  HyperCoreAction,
-  HyperCoreBatchModifyAction,
-  HyperCoreCancelAction,
-  HyperCoreCancelByCloidAction,
-  HyperCoreModifyAction,
-  HyperCoreOrder,
-  HyperCoreOrderAction,
-  HyperCoreOrderType,
-  HyperCoreTimeInForce,
-  HyperCoreUpdateIsolatedMarginAction,
-  HyperCoreUpdateLeverageAction,
-} from './hypercore/actions'
-export type {
   SessionRefusal,
   SessionRefusalCode,
   SessionValidation,
@@ -100,8 +65,3 @@ export type {
   SessionWarningCode,
 } from './modules/validators/smart-sessions/refusals'
 export type { SessionDetailsOptions } from './modules/validators/smart-sessions/types'
-export type {
-  PreparedUserOperationData,
-  SignedUserOperationData,
-  UserOperationResult,
-} from './transactions/user-operations/types'

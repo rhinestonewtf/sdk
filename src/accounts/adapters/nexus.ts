@@ -4,7 +4,6 @@ import {
   decodeFunctionData,
   encodeAbiParameters,
   encodeFunctionData,
-  encodePacked,
   getContractAddress,
   type Hex,
   parseAbi,
@@ -19,7 +18,6 @@ import {
   NEXUS_SALT_DEFAULTS,
   selectedValue,
 } from '../deployment'
-import { encodeErc7579Calls } from '../erc7579-calls'
 import type { AccountConstruction } from '../types'
 import {
   encodeAddressEnvelope,
@@ -221,26 +219,6 @@ function nexusEip7702AdoptionPlan(input: AccountConstruction): {
   }
 }
 
-// Builds the signed `initializeAccount` call sent as the account setup op when a
-// 7702 intent is prepared. The account authorizes initialization by prefixing
-// the raw module init data (packed with the any-chain sentinel) with its
-// EIP-7702 init signature.
-function nexusEip7702InitCall(
-  input: AccountConstruction,
-  eip7702InitSignature: Hex,
-): Hex {
-  const { initData } = nexusEip7702AdoptionPlan(input)
-  const packedInitData = encodePacked(
-    ['uint256', 'uint256', 'uint256', 'bytes'],
-    [0n, 1n, 0n, initData],
-  )
-  return encodeFunctionData({
-    abi: parseAbi(['function initializeAccount(bytes)']),
-    functionName: 'initializeAccount',
-    args: [concat([eip7702InitSignature, packedInitData])],
-  })
-}
-
 export function createNexusAdapter(
   construction: AccountConstruction,
 ): AccountAdapter {
@@ -251,11 +229,6 @@ export function createNexusAdapter(
   return {
     account: construction.account,
     capabilities: {
-      modular: true,
-      supportsDeployment: true,
-      supportsUserOperations: true,
-      supportsEip7702Adoption: true,
-      supportsSmartSessions: true,
       signatureEnvelope: { kind: 'nexus', validator },
     },
     getIdentity: (input) => ({
@@ -265,8 +238,6 @@ export function createNexusAdapter(
     getDeploymentPlan: (input) =>
       deploymentPlan(input.chain, nexusMaterial(input), input.deployed),
     getEip7702AdoptionPlan: nexusEip7702AdoptionPlan,
-    getEip7702InitCall: nexusEip7702InitCall,
-    encodeCalls: encodeErc7579Calls,
     encodeModuleInstallation: (module) => [encodeInstallModule(module)],
     encodeModuleUninstallation: encodeUninstallModule,
     encodeSignatureEnvelope: ({ envelope, validatorContribution }) => {

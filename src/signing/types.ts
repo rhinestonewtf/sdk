@@ -22,7 +22,6 @@ export type SigningPlanKind =
   | 'account-message'
   | 'account-typed-data'
   | 'execution'
-  | 'user-operation'
   | 'session-enable'
   | 'nexus-eip7702-init'
   | 'eip7702-authorization-list'
@@ -31,7 +30,6 @@ export type SigningPayloadKind =
   | 'message'
   | 'typed-data'
   | 'intent'
-  | 'user-operation'
   | 'session-enable'
   | 'authorization'
 
@@ -219,11 +217,7 @@ export interface EffectiveSignerSelection {
   readonly threshold: number
 }
 
-export type SignatureUsage =
-  | 'erc1271'
-  | 'execution'
-  | 'user-operation'
-  | 'session-enable'
+export type SignatureUsage = 'erc1271' | 'execution' | 'session-enable'
 
 export interface ArtifactAssemblyPlan {
   readonly id: string

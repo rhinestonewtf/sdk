@@ -22,13 +22,11 @@ export function getValidatorCapabilities(
     OWNABLE_V0_VALIDATOR_ADDRESS.toLowerCase(),
     OWNABLE_BETA_VALIDATOR_ADDRESS.toLowerCase(),
   ].includes(module.address.toLowerCase())
-  const validatorRecovery =
-    purpose !== 'user-operation' &&
-    [OWNABLE_VALIDATOR_ADDRESS, ENS_HCA_MODULE]
-      .map((address) => address.toLowerCase())
-      .includes(module.address.toLowerCase())
-      ? 'validator-offset-4'
-      : 'ethereum'
+  const validatorRecovery = [OWNABLE_VALIDATOR_ADDRESS, ENS_HCA_MODULE]
+    .map((address) => address.toLowerCase())
+    .includes(module.address.toLowerCase())
+    ? 'validator-offset-4'
+    : 'ethereum'
   return {
     compatibilityKey: {
       validatorKind: definition.kind,
@@ -36,13 +34,7 @@ export function getValidatorCapabilities(
       accountProfile,
       purpose,
     },
-    payloadKinds: [
-      'message',
-      'typed-data',
-      'intent',
-      'user-operation',
-      'session-enable',
-    ],
+    payloadKinds: ['message', 'typed-data', 'intent', 'session-enable'],
     signerTopology: nested
       ? 'nested-threshold'
       : definition.kind === 'quorum' || definition.owners.length > 1

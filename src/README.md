@@ -63,6 +63,6 @@ Keep the same account instance for all four steps. `submitExecution` is availabl
 
 ## Migrating from v3
 
-Replace `prepareTransaction`, `signTransaction` and `submitTransaction` with the flow above. The SDK no longer requests quotes or polls intent status. Cross-chain transfers, Solana transactions, and account `deploy` and `setup` have no equivalent in this build.
+Replace `prepareTransaction`, `signTransaction` and `submitTransaction` with the flow above. The SDK no longer requests quotes or polls intent status. Cross-chain transfers, Solana transactions, and account `deploy` and `setup` have no equivalent in this build. To deploy externally, send `factoryData` to `factory` from `account.getInitData()` before preparing an execution.
 
 Run `bun run test:integration` with Anvil installed to verify execution on a local Base Sepolia fork.

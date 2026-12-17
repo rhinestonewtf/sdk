@@ -41,14 +41,6 @@ import {
   isIntentSubmissionFailedError,
 } from '../clients/orchestrator-v2/errors'
 import {
-  HyperCoreError,
-  HyperCoreInfoRequestError,
-  isHyperCoreError,
-  NoOpenPerpPositionError,
-  PerpOrderTooSmallError,
-  UnknownPerpAssetError,
-} from '../hypercore/errors'
-import {
   AccountCapabilityError,
   AccountVmNotConfiguredError,
   InvalidAccountConfigError,
@@ -68,7 +60,6 @@ import {
   isInvalidOperationExpiryError,
   isInvalidSolanaTransactionArtifactError,
   isWaitForExecutionTimeoutError,
-  SignerNotSupportedError,
   WaitForExecutionTimeoutError,
 } from './execution'
 
@@ -111,7 +102,6 @@ export {
   isWaitForExecutionTimeoutError,
   isExecutionError,
   ExecutionError,
-  SignerNotSupportedError,
   WaitForExecutionTimeoutError,
   // Orchestrator
   isOrchestratorError,
@@ -135,11 +125,4 @@ export {
   // Registry (SDK-local validation)
   UnsupportedChainError,
   UnsupportedTokenError,
-  // HyperCore (SDK-local validation, and Hyperliquid's info endpoint)
-  isHyperCoreError,
-  HyperCoreError,
-  HyperCoreInfoRequestError,
-  NoOpenPerpPositionError,
-  PerpOrderTooSmallError,
-  UnknownPerpAssetError,
 }

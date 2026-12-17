@@ -1,4 +1,4 @@
-import { decodeAbiParameters, maxUint48, size, slice } from 'viem'
+import { decodeAbiParameters, maxUint48, slice } from 'viem'
 import { describe, expect, test } from 'vitest'
 import {
   accountA,
@@ -20,13 +20,13 @@ import {
   getQuorumSigningTreeHash,
 } from '../../signing/quorum'
 import { getValidatorCapabilities } from './capabilities'
+import { encodeValidatorContribution } from './contribution'
 import { resolveEnsValidator } from './ens'
 import {
   MULTI_FACTOR_VALIDATOR_ADDRESS,
   MULTI_FACTOR_VALIDATOR_V2_ADDRESS,
 } from './multi-factor'
 import {
-  encodeOwnableMockSignature,
   OWNABLE_V0_VALIDATOR_ADDRESS,
   resolveOwnableValidator,
 } from './ownable'
@@ -51,7 +51,6 @@ import {
   parseWebauthnPublicKey,
   resolveWebauthnCredentials,
   resolveWebauthnValidator,
-  WEBAUTHN_MOCK_SIGNATURE,
 } from './webauthn'
 
 function validator(
@@ -75,7 +74,6 @@ describe('validator resolution', () => {
     expect(module.initData).toBe(
       '0x0000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000000000000004000000000000000000000000000000000000000000000000000000000000000030000000000000000000000006092086a3dc0020cd604a68fcf5d430007d51bb7000000000000000000000000c27b7578151c5ef713c62c65db09763d57ac3596000000000000000000000000f6c02c78ded62973b43bfa523b247da099486936',
     )
-    expect(size(encodeOwnableMockSignature(3))).toBe(195)
   })
 
   test('encodes weighted quorum installation and sorted signature envelopes', () => {
@@ -135,13 +133,13 @@ describe('validator resolution', () => {
       definition,
       module,
       'nexus',
-      'user-operation',
+      'erc1271',
     ).contributionCodec
     if (codec.kind !== 'weighted-quorum')
       throw new Error('missing quorum codec')
-    const contribution = encodeQuorumValidatorContribution({
-      ...codec,
-      contributions: definition.owners.map((owner) => {
+    const contribution = encodeValidatorContribution(
+      codec,
+      definition.owners.map((owner) => {
         if (owner.kind === 'webauthn') throw new Error('unexpected passkey')
         return {
           kind: 'ecdsa' as const,
@@ -153,7 +151,7 @@ describe('validator resolution', () => {
           encoding: 'raw-signer' as const,
         }
       }),
-    })
+    )
     expect(slice(contribution, 0, 1)).toBe('0x00')
     expect(
       getQuorumSignableHash({
@@ -353,7 +351,7 @@ describe('validator resolution', () => {
     ).toThrow('threshold weight is missing')
   })
 
-  test('matches exact WebAuthn module bytes and mock schema', () => {
+  test('matches exact WebAuthn module bytes', () => {
     const module = resolveValidator(
       validator({ type: 'passkey', accounts: [passkeyAccount] }),
     )
@@ -361,19 +359,6 @@ describe('validator resolution', () => {
     expect(module.initData).toBe(
       '0x000000000000000000000000000000000000000000000000000000000000000100000000000000000000000000000000000000000000000000000000000000400000000000000000000000000000000000000000000000000000000000000001580a9af0569ad3905b26a703201b358aa0904236642ebe79b22a19d00d3737637d46f725a5427ae45a9569259bf67e1e16b187d7b3ad1ed70138c4f0409677d10000000000000000000000000000000000000000000000000000000000000000',
     )
-    expect(() =>
-      decodeAbiParameters(
-        [
-          { type: 'bytes' },
-          { type: 'string' },
-          { type: 'uint256' },
-          { type: 'uint256' },
-          { type: 'uint256' },
-          { type: 'uint256' },
-        ],
-        WEBAUTHN_MOCK_SIGNATURE,
-      ),
-    ).not.toThrow()
   })
 
   test('rejects quorum validators as multi-factor factors', () => {
@@ -522,7 +507,7 @@ describe('validator resolution', () => {
       threshold,
       legacy,
       'safe-v0',
-      'user-operation',
+      'erc1271',
     )
     expect(legacyCapabilities.signerTopology).toBe('threshold')
     expect(legacyCapabilities.supportsEip712).toBe(false)

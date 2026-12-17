@@ -22,6 +22,7 @@ import {
 import { signAccountMessage } from './message'
 import {
   createSessionEnableSigningPlan,
+  type SessionEnableSigningPlanInput,
   signSessionEnablement,
 } from './session-enable'
 import {
@@ -35,7 +36,6 @@ import type {
   SignerReference,
   SigningCheckpointPort,
 } from './types'
-import { signUserOperationPayload } from './user-operation'
 
 const chain = { kind: 'evm' as const, id: 1, caip2: 'eip155:1' as const }
 const account = '0x1111111111111111111111111111111111111111' as const
@@ -125,11 +125,6 @@ function signingContext(): SigningContext {
     },
     accountAdapter: adapter,
     accountCapabilities: {
-      modular: true,
-      supportsDeployment: true,
-      supportsUserOperations: true,
-      supportsEip7702Adoption: false,
-      supportsSmartSessions: true,
       signatureEnvelope: { kind: 'nexus', validator },
     },
     validator: {
@@ -147,7 +142,7 @@ function signingContext(): SigningContext {
         accountProfile: 'test',
         purpose: 'erc1271',
       },
-      payloadKinds: ['message', 'typed-data', 'intent', 'user-operation'],
+      payloadKinds: ['message', 'typed-data', 'intent'],
       signerTopology: 'single',
       supportsEip712: true,
       recoveryEncoding: 'validator-offset-4',
@@ -702,20 +697,7 @@ describe('direct rewritten signing pipelines', () => {
     ).rejects.toBeInstanceOf(EoaSigningNotSupportedError)
   })
 
-  test('keeps UserOperation and session-enablement outputs unenveloped', async () => {
-    const userOperation = await signUserOperationPayload({
-      signerInvoker: signerInvoker(),
-      checkpoints: noReads,
-      planInput: {
-        hash: `0x${'55'.repeat(32)}`,
-        chain,
-        ...topology,
-        tasks: [task('ecdsa-sign-message')],
-        validatorCodec: { ...codec, recoveryEncoding: 'ethereum' },
-      },
-    })
-    expect(userOperation.signature).toBe(`0x${'44'.repeat(64)}1b`)
-
+  test('keeps session-enablement outputs unenveloped', async () => {
     const enablement = await signSessionEnablement({
       context: { ...signingContext(), signerInvoker: signerInvoker() },
       checkpoints: noReads,
@@ -740,54 +722,44 @@ describe('direct rewritten signing pipelines', () => {
       validator,
       codec,
     }
-    const nested = await signUserOperationPayload({
-      signerInvoker: signerInvoker(),
-      checkpoints: noReads,
-      planInput: {
-        hash: `0x${'55'.repeat(32)}`,
-        chain,
-        ...topology,
-        tasks: [
-          {
-            ...task('ecdsa-sign-message'),
-            contribution: {
-              kind: 'ecdsa',
-              ownerId: 'owner/a',
-              encoding: 'raw-signer',
-              factorId: factor.id,
-            },
+    const planInput: SessionEnableSigningPlanInput = {
+      typedData,
+      chain,
+      ...topology,
+      tasks: [
+        {
+          ...task('ecdsa-sign-typed-data'),
+          contribution: {
+            kind: 'ecdsa',
+            ownerId: 'owner/a',
+            encoding: 'raw-signer',
+            factorId: factor.id,
           },
-        ],
-        validatorCodec: {
-          kind: 'nested-threshold',
-          validator: codec.validator,
-          factorOrder: ['factor'],
-          threshold: 1,
         },
-        validatorFactors: [factor],
+      ],
+      validatorCodec: {
+        kind: 'nested-threshold',
+        validator: codec.validator,
+        factorOrder: ['factor'],
+        threshold: 1,
       },
+      validatorFactors: [factor],
+      route: {
+        erc7739: { kind: 'none' },
+        accountEnvelope: { kind: 'none' },
+        erc6492: { kind: 'none' },
+      },
+    }
+    expect(
+      createSessionEnableSigningPlan(planInput).stages[0].artifacts[0]
+        .validatorFactors,
+    ).toEqual([factor])
+    const nested = await signSessionEnablement({
+      context: { ...signingContext(), signerInvoker: signerInvoker() },
+      checkpoints: noReads,
+      planInput,
     })
     expect(nested.signature).toContain('44'.repeat(64))
-    expect(
-      createSessionEnableSigningPlan({
-        typedData,
-        chain,
-        ...topology,
-        tasks: [task('ecdsa-sign-typed-data')],
-        validatorCodec: {
-          kind: 'nested-threshold',
-          validator: codec.validator,
-          factorOrder: ['factor'],
-          threshold: 1,
-        },
-        validatorFactors: [factor],
-        route: {
-          erc7739: { kind: 'none' },
-          accountEnvelope: { kind: 'none' },
-          erc6492: { kind: 'none' },
-        },
-      }).stages[0].artifacts[0].validatorFactors,
-    ).toEqual([factor])
   })
 
   test('signs Nexus init and ordered EIP-7702 authorizations as structured data', async () => {

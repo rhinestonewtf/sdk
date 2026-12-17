@@ -111,7 +111,7 @@ export function createRenderer(context: {
   }
 
   const RETURN_VERBS =
-    /^(get|set|is|has|sign|prepare|submit|send|create|wait|split|deploy|setup|check|to|enable|disable|add|remove|change|recover|install|uninstall)/
+    /^(get|set|is|has|sign|prepare|submit|send|create|wait|split|setup|check|to|enable|disable|add|remove|change|recover|install|uninstall)/
 
   // A meaningful name for the returned value (e.g. getAddress -> "address"),
   // used for both the ResponseField name and the usage snippet's variable.
@@ -228,7 +228,7 @@ export function createRenderer(context: {
         const call = `${awaitKw}${entry.symbol}(${params})`
         const calls = ret?.type === 'array' ? call : `[${call}]`
         return [
-          `const prepared = await account.prepareUserOperation({`,
+          `const prepared = await account.prepareExecution({`,
           `  chain,`,
           `  calls: ${calls},`,
           `})`,
@@ -325,14 +325,7 @@ export function createRenderer(context: {
       const overloaded = contracts.length > 1
       const contractComment =
         contract?.comment ?? (overloaded ? undefined : docComment)
-      let label = `Overload ${index + 1}`
-      if (entry.symbol === 'waitForExecution') {
-        const input = typeToString(contract?.parameters?.[0]?.type)
-        label =
-          input === 'UserOperationResult'
-            ? 'UserOperation receipt'
-            : 'Execution receipt'
-      }
+      const label = `Overload ${index + 1}`
       if (overloaded) {
         out.push(`### ${label}`, '')
         const summary = renderParts(contractComment?.summary)

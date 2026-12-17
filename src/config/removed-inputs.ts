@@ -11,4 +11,13 @@ export function assertSdkAuthInput(input: object & { auth?: unknown }): void {
   if (!input.auth) {
     throw new Error('RhinestoneSDK requires `auth` in config')
   }
+  if (
+    typeof input.auth !== 'object' ||
+    !('mode' in input.auth) ||
+    input.auth.mode !== 'apiKey'
+  ) {
+    throw new Error(
+      "Unsupported auth mode; use auth: { mode: 'apiKey', apiKey }",
+    )
+  }
 }

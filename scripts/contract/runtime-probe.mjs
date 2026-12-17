@@ -23,22 +23,6 @@ if (mode === 'exports') {
 } else if (mode === 'root') {
   const module = await import(manifest.name)
   process.stdout.write(JSON.stringify(Object.keys(module).sort()))
-} else if (mode === 'jwt-server') {
-  try {
-    const module = await import(`${manifest.name}/jwt-server`)
-    process.stdout.write(
-      JSON.stringify({ ok: true, exports: Object.keys(module).sort() }),
-    )
-  } catch (error) {
-    process.stdout.write(
-      JSON.stringify({
-        ok: false,
-        code: error?.code,
-        name: error?.name,
-        message: error?.message,
-      }),
-    )
-  }
 } else if (mode === 'error-identity') {
   const [{ OwnersFieldRequiredError }, { experimental_getRhinestoneInitData }] =
     await Promise.all([import(`${manifest.name}/errors`), import(evmSpecifier)])

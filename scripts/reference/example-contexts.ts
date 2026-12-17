@@ -100,27 +100,7 @@ export const exampleContexts: Record<string, ExampleContext[]> = {
       `${evm}declare const calls: import('@rhinestone/sdk').ExecutionInput['calls']\n`,
     ),
   ],
-  'account/user-operations/prepare-user-operation': [
-    context(evm + argument('account', 'prepareUserOperation', 'transaction')),
-  ],
-  'account/user-operations/send-user-operation': [
-    context(evm + argument('account', 'sendUserOperation', 'transaction')),
-  ],
-  'account/user-operations/sign-user-operation': [
-    context(
-      `${evm}declare const preparedUserOperation: import('@rhinestone/sdk').PreparedUserOperationData\n`,
-    ),
-  ],
-  'account/user-operations/submit-user-operation': [
-    context(
-      `${evm}declare const signedUserOperation: import('@rhinestone/sdk').SignedUserOperationData\n`,
-    ),
-  ],
   'account/execution/wait-for-execution': [
-    context(
-      `${evm}declare const userOperationResult: import('@rhinestone/sdk').UserOperationResult\n`,
-      "type Receipt = Assert<Equal<typeof receipt, import('viem/account-abstraction').UserOperationReceipt>>",
-    ),
     context(
       `${evm}declare const submitted: import('@rhinestone/sdk').SubmittedExecution\n`,
       "type Receipt = Assert<Equal<typeof receipt, import('@rhinestone/sdk').ExecutionReceipt>>",
@@ -150,13 +130,6 @@ export const exampleContexts: Record<string, ExampleContext[]> = {
   'actions/passkeys/change-threshold': [
     action('changeThreshold', ['newThreshold']),
   ],
-  'actions/recovery/enable': [action('enable', ['guardians'])],
-  'actions/recovery/recover-ecdsa-ownership': [
-    action('recoverEcdsaOwnership', ['options']),
-  ],
-  'actions/recovery/recover-passkey-ownership': [
-    action('recoverPasskeyOwnership', ['options']),
-  ],
   'actions/mfa/enable': [action('enable', ['validators'])],
   'actions/mfa/disable': [action('disable', [])],
   'actions/mfa/change-threshold': [action('changeThreshold', ['newThreshold'])],
@@ -168,7 +141,6 @@ export const exampleContexts: Record<string, ExampleContext[]> = {
   ],
   'actions/modules/install-module': [action('installModule', ['module'])],
   'actions/modules/uninstall-module': [action('uninstallModule', ['module'])],
-  'actions/modules/deploy': [context(evm)],
   'actions/smart-sessions/enable': [action('enable', [])],
   'actions/smart-sessions/disable': [action('disable', [])],
   'actions/smart-sessions/enable-session': [
@@ -187,10 +159,6 @@ export const exampleContexts: Record<string, ExampleContext[]> = {
   'evm/to-view-only-account': [
     context(`${sdk}declare const userAddress: Address\n`),
   ],
-  'hyper-core/get-perp-market': [context('')],
-  'hyper-core/get-perp-markets': [context('')],
-  'hyper-core/get-perp-position': [context(evm)],
-  'hyper-core/get-perp-positions': [context(evm)],
   'solana/solana-address': [context('declare const value: string\n')],
   'solana/create-solana-swig-id': [context('')],
 }

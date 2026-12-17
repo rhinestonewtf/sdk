@@ -1,33 +1,17 @@
 import type { Account, Address } from 'viem'
 import type { AccountDefinition, AccountInitData } from '../accounts/types'
-import type { HyperliquidConfig } from '../hypercore/market'
 import type { ConfiguredModule } from '../modules/types'
 import type { ResolvedValidatorDefinition } from '../modules/validators/types'
 
 export type ConfigProfileId = 'current-v2' | 'legacy-v0'
 
-export type ResolvedAuth =
-  | { readonly kind: 'api-key'; readonly apiKey: string }
-  | {
-      readonly kind: 'jwt'
-      readonly accessToken: string | (() => Promise<string>)
-    }
+export type ResolvedAuth = { readonly kind: 'api-key'; readonly apiKey: string }
 
 export type ResolvedProvider =
   | { readonly kind: 'public' }
   | {
       readonly kind: 'custom'
       readonly urls: Readonly<Record<number, string>>
-    }
-
-export type ResolvedServiceEndpoint =
-  | {
-      readonly kind: 'pimlico' | 'biconomy'
-      readonly apiKey: string
-    }
-  | {
-      readonly kind: 'custom'
-      readonly urls: string | Readonly<Record<number, string>>
     }
 
 export interface ResolvedSdkDefaultSelections {
@@ -49,10 +33,7 @@ export interface ResolvedSdkConfig {
   readonly auth: ResolvedAuth
   readonly orchestratorUrl: string
   readonly provider: ResolvedProvider
-  readonly bundler?: ResolvedServiceEndpoint
-  readonly paymaster?: ResolvedServiceEndpoint
   readonly headers: Readonly<Record<string, string>>
-  readonly hyperliquid?: HyperliquidConfig
 }
 
 export type ResolvedAddressSelection<Profile extends string> =
@@ -78,6 +59,7 @@ export interface ResolvedAccountConfig {
 }
 
 export type AccountInvocationKind =
+  | 'wait-for-execution'
   | 'is-deployed'
   | 'get-init-data'
   | 'sign-eip7702-init-data'
@@ -86,11 +68,6 @@ export type AccountInvocationKind =
   | 'sign-message'
   | 'sign-typed-data'
   | 'submit-execution'
-  | 'prepare-user-operation'
-  | 'sign-user-operation'
-  | 'submit-user-operation'
-  | 'send-user-operation'
-  | 'wait-for-execution'
   | 'get-address'
   | 'get-owners'
   | 'get-validators'

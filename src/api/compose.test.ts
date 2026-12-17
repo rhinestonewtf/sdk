@@ -17,7 +17,6 @@ const owner = privateKeyToAccount(
   '0x0000000000000000000000000000000000000000000000000000000000000001',
 )
 const target = '0x0000000000000000000000000000000000000010' as const
-const userOperationHash = `0x${'22'.repeat(32)}` as const
 
 function fixture() {
   const sdk = resolveSdkConfig({
@@ -44,19 +43,6 @@ function fixture() {
       }),
     },
     intentExecutions: { forChain: vi.fn() },
-    bundler: {
-      estimateGas: vi.fn(async () => ({
-        callGasLimit: 100n,
-        verificationGasLimit: 200n,
-        preVerificationGas: 300n,
-      })),
-      getGasPrice: vi.fn(async () => ({
-        maxFeePerGas: 10n,
-        maxPriorityFeePerGas: 2n,
-      })),
-      send: vi.fn(async () => userOperationHash),
-      getReceipt: vi.fn(async () => ({ success: true }) as never),
-    },
     clock: {
       now: () => 0,
       sleep: vi.fn(async () => undefined),
@@ -70,19 +56,6 @@ function fixture() {
 }
 
 describe('internal core composition', () => {
-  test('runs a UserOperation', async () => {
-    const { dependencies, context } = fixture()
-    const workflows = createAccountComposition(context, dependencies).workflows
-    const prepared = await workflows.prepareUserOperation(context, {
-      chain,
-      calls: [{ target, value: 0n, data: '0x' }],
-    })
-    const signed = await workflows.signUserOperation(context, prepared)
-    await expect(
-      workflows.submitUserOperation(context, signed),
-    ).resolves.toMatchObject({ type: 'userop', hash: userOperationHash })
-  })
-
   test('reads HCA owners through the explicitly configured factory', async () => {
     const base = fixture()
     const factory = `0x${'33'.repeat(20)}` as const

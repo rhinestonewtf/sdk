@@ -12,10 +12,8 @@ import {
   InvalidAccountConfigError,
   ManagedSolanaAccountNotSupportedError,
 } from '../errors/capability'
-import { SignerNotSupportedError } from '../errors/execution'
 import type { EvmAccountConfig } from '../evm/index'
 import { RhinestoneSDK } from '../index'
-import { ecdsaSignerId } from '../modules/validators/signer-id'
 import type { Erc1271Signer } from '../signing/erc1271'
 import { createAccountFacade } from './account'
 import type { CoreComposition } from './compose-types'
@@ -51,7 +49,7 @@ const SWIG_RESERVATIONS = {
 const managedSwigLocation = locateSwig(asSwigNamespace('dev-v1'), owner.address)
 const managedSwig = managedSwigLocation.swig
 describe('account instance surface', () => {
-  test('exposes sendUserOperation and no sendTransaction convenience method', async () => {
+  test('exposes prepareExecution and no sendTransaction convenience method', async () => {
     const sdk = new RhinestoneSDK({
       auth: { mode: 'apiKey' as const, apiKey: 'offline' },
     })
@@ -64,27 +62,8 @@ describe('account instance surface', () => {
       },
     })
 
-    expect(Reflect.has(account, 'sendUserOperation')).toBe(true)
+    expect(Reflect.has(account, 'prepareExecution')).toBe(true)
     expect(Reflect.has(account, 'sendTransaction')).toBe(false)
-  })
-
-  test('rejects guardians on the ERC-1271 path', async () => {
-    const sdk = new RhinestoneSDK({
-      auth: { mode: 'apiKey' as const, apiKey: 'offline' },
-    })
-    const account = await sdk.createAccount({
-      evm: {
-        owners: { type: 'ecdsa', accounts: [owner] },
-        recovery: { guardians: [guardian] },
-      },
-    })
-    const signers = { type: 'guardians' as const, guardians: [guardian] }
-
-    // The social recovery validator only validates UserOperations, so these
-    // must fail before any network call rather than produce a dead signature.
-    await expect(
-      account.signMessage('hello', mainnet, signers),
-    ).rejects.toThrow(SignerNotSupportedError)
   })
 })
 
@@ -668,22 +647,9 @@ describe('account boundary adapters', () => {
         },
       }),
     )
-    const prepareUserOperation = vi.fn(async (_context, input) => ({
-      input,
-      operation: {} as never,
-      hash: `0x${'66'.repeat(32)}` as const,
-      signing: {} as never,
-    }))
-    const sendUserOperation = vi.fn(async (_context, input) => ({
-      type: 'userop' as const,
-      chain: input.chain,
-      hash: `0x${'77'.repeat(32)}` as const,
-    }))
     const workflows = {
       signMessage,
       signTypedData,
-      prepareUserOperation,
-      sendUserOperation,
     }
     const facade = createAccountFacade(
       compatibilityConfig,
@@ -722,161 +688,5 @@ describe('account boundary adapters', () => {
         signerIds: [`ecdsa:${selected.address.toLowerCase()}`],
       })
     }
-
-    const userOperation = {
-      chain: mainnet,
-      calls: [],
-      signers,
-    }
-    await facade.prepareUserOperation(userOperation)
-    await facade.sendUserOperation(userOperation)
-    for (const call of [
-      prepareUserOperation.mock.calls[0]?.[1],
-      sendUserOperation.mock.calls[0]?.[1],
-    ]) {
-      expect(call?.signers).toMatchObject({
-        kind: 'owner',
-        signerIds: [`ecdsa:${selected.address.toLowerCase()}`],
-      })
-    }
-    await expect(
-      facade.prepareUserOperation({
-        chain: mainnet,
-        calls: [],
-        signers: {
-          type: 'session',
-          session: { chain: mainnet } as never,
-        },
-      }),
-    ).rejects.toThrow('No account found')
-  })
-
-  test('rebuilds UserOperations from current public data and live owners', async () => {
-    const sdk = resolveSdkConfig({
-      auth: { mode: 'apiKey' as const, apiKey: 'offline' },
-    })
-    const compatibilityConfig: LegacyAccountConfig<unknown> = {
-      owners: { type: 'ecdsa', accounts: [owner] },
-    }
-    const replacementOwner = privateKeyToAccount(`0x${'03'.repeat(32)}`)
-    const initialHash = `0x${'44'.repeat(32)}` as const
-    const rebuiltHash = `0x${'55'.repeat(32)}` as const
-    const submittedHash = `0x${'66'.repeat(32)}` as const
-    const signedValue = `0x${'77'.repeat(64)}1b` as const
-    const replacementSignature = `0x${'88'.repeat(64)}1b` as const
-    const operation = {
-      sender: owner.address,
-      nonce: 0n,
-      callData: '0x' as const,
-      callGasLimit: 1n,
-      verificationGasLimit: 2n,
-      preVerificationGas: 3n,
-      maxFeePerGas: 4n,
-      maxPriorityFeePerGas: 5n,
-      signature: '0x' as const,
-    }
-    const prepareUserOperation = vi.fn(async (_context, input) => ({
-      input,
-      operation,
-      hash: initialHash,
-      signing: {} as never,
-    }))
-    const reconstructPreparedUserOperation = vi.fn(
-      async (invocationContext, input) => {
-        expect(invocationContext.account.owners).toMatchObject({
-          owners: [{ signerId: ecdsaSignerId(replacementOwner) }],
-        })
-        return {
-          input: { chain: input.chain, calls: [] },
-          operation: input.operation,
-          hash: rebuiltHash,
-          signing: { owner: ecdsaSignerId(replacementOwner) } as never,
-        }
-      },
-    )
-    const signUserOperation = vi.fn(async (_context, prepared) => ({
-      prepared,
-      operation: { ...prepared.operation, signature: signedValue },
-      signature: signedValue,
-      transcript: {
-        planKind: 'user-operation' as const,
-        payloadId: prepared.hash,
-        stages: [],
-      },
-    }))
-    const reconstructSignedUserOperation = vi.fn(async (_context, input) => ({
-      prepared: {
-        input: { chain: input.chain, calls: [] },
-        operation: input.operation,
-        hash: rebuiltHash,
-        signing: {} as never,
-      },
-      operation: input.operation,
-      signature: input.signature,
-      transcript: {
-        planKind: 'user-operation' as const,
-        payloadId: rebuiltHash,
-        stages: [],
-      },
-    }))
-    const submitUserOperation = vi.fn(async (_context, signed) => ({
-      type: 'userop' as const,
-      chain: signed.prepared.input.chain,
-      hash: submittedHash,
-    }))
-    const facade = createAccountFacade(
-      compatibilityConfig,
-      { evm: compatibilityConfig as EvmAccountConfig },
-      {
-        config: sdk,
-        createAccount: (context) => ({
-          context,
-          workflows: {
-            prepareUserOperation,
-            reconstructPreparedUserOperation,
-            signUserOperation,
-            reconstructSignedUserOperation,
-            submitUserOperation,
-          } as never,
-        }),
-      },
-    )
-    const prepared = await facade.prepareUserOperation({
-      chain: mainnet,
-      calls: [],
-    })
-
-    prepared.userOperation.callGasLimit = 99n
-    compatibilityConfig.owners = {
-      type: 'ecdsa',
-      accounts: [replacementOwner],
-    }
-    const signed = await facade.signUserOperation(prepared)
-
-    expect(reconstructPreparedUserOperation).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({
-        operation: expect.objectContaining({ callGasLimit: 99n }),
-      }),
-    )
-    expect(signUserOperation.mock.calls[0]?.[1]).toMatchObject({
-      hash: rebuiltHash,
-      signing: { owner: ecdsaSignerId(replacementOwner) },
-    })
-    expect(signed.hash).toBe(initialHash)
-    expect(signed.userOperation.signature).toBe('0x')
-
-    signed.userOperation.callGasLimit = 100n
-    signed.signature = replacementSignature
-    await facade.submitUserOperation(signed)
-
-    expect(reconstructSignedUserOperation).toHaveBeenCalledWith(
-      expect.anything(),
-      expect.objectContaining({
-        operation: expect.objectContaining({ callGasLimit: 100n }),
-        signature: replacementSignature,
-      }),
-    )
-    expect(submitUserOperation).toHaveBeenCalledOnce()
   })
 })

@@ -1,5 +1,4 @@
 import type { Account, Address, Hex } from 'viem'
-import type { Call } from '../calls/types'
 import type { EvmChainReference } from '../chains/types'
 import type { ConfiguredModule, ModuleSetup } from '../modules/types'
 import type { ResolvedValidatorDefinition } from '../modules/validators/types'
@@ -145,18 +144,7 @@ export type AccountSignatureEnvelope =
   | { readonly kind: 'hca'; readonly validator: Address }
 
 export interface AccountCapabilities {
-  readonly modular: boolean
-  readonly supportsDeployment: boolean
-  readonly supportsUserOperations: boolean
-  readonly supportsEip7702Adoption: boolean
-  readonly supportsSmartSessions: boolean
   readonly signatureEnvelope: AccountSignatureEnvelope
 }
 
 export type AccountModulePlan = ModuleSetup
-
-export interface AccountCallEncodingInput {
-  readonly chain: EvmChainReference
-  readonly calls: readonly Call[]
-  readonly mode: 'single' | 'batch'
-}

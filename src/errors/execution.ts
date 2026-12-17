@@ -34,20 +34,6 @@ class ExecutionError extends Error {
   }
 }
 
-class SignerNotSupportedError extends ExecutionError {
-  constructor(params?: {
-    context?: any
-    errorType?: string
-    traceId?: string
-  }) {
-    super({
-      message:
-        'Sending a transaction is not supported for this type of signers. Use user operations instead.',
-      ...params,
-    })
-  }
-}
-
 /** Thrown when persisted Solana lifecycle data is incomplete or inconsistent. */
 class InvalidSolanaTransactionArtifactError extends ExecutionError {
   constructor(message: string, context?: Readonly<Record<string, unknown>>) {
@@ -157,6 +143,5 @@ export {
   ExecutionError,
   ExecutionExpiredError,
   InvalidOperationExpiryError,
-  SignerNotSupportedError,
   WaitForExecutionTimeoutError,
 }

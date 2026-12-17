@@ -21,7 +21,6 @@ import {
   STARTALE_SALT_DEFAULTS,
   selectedValue,
 } from '../deployment'
-import { encodeErc7579Calls } from '../erc7579-calls'
 import type { AccountConstruction, StartaleVersion } from '../types'
 import {
   encodeAddressEnvelope,
@@ -219,11 +218,6 @@ export function createStartaleAdapter(
   return {
     account: construction.account,
     capabilities: {
-      modular: true,
-      supportsDeployment: true,
-      supportsUserOperations: true,
-      supportsEip7702Adoption: false,
-      supportsSmartSessions: true,
       signatureEnvelope: {
         kind: 'startale',
         validator,
@@ -236,7 +230,6 @@ export function createStartaleAdapter(
     }),
     getDeploymentPlan: (input) =>
       deploymentPlan(input.chain, startaleMaterial(input), input.deployed),
-    encodeCalls: encodeErc7579Calls,
     encodeModuleInstallation: (module) => [encodeInstallModule(module)],
     encodeModuleUninstallation: encodeUninstallModule,
     encodeSignatureEnvelope: ({ envelope, validatorContribution }) => {

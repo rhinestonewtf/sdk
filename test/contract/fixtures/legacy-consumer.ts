@@ -11,7 +11,6 @@ import * as mfaActions from '@rhinestone/sdk/actions/mfa'
 import * as passkeyActions from '@rhinestone/sdk/actions/passkeys'
 import * as sessionActions from '@rhinestone/sdk/actions/smart-sessions'
 import * as errors from '@rhinestone/sdk/errors'
-import * as jwtServer from '@rhinestone/sdk/jwt-server'
 import * as passkeySigning from '@rhinestone/sdk/signing/passkeys'
 import * as smartSessions from '@rhinestone/sdk/smart-sessions'
 import * as utils from '@rhinestone/sdk/utils'
@@ -25,9 +24,6 @@ const owner = privateKeyToAccount(
 const legacySdk = new RhinestoneSDK({ apiKey: 'legacy-api-key' })
 const apiKeySdk = new RhinestoneSDK({
   auth: { mode: 'apiKey', apiKey: 'api-key' },
-})
-const jwtSdk = new RhinestoneSDK({
-  auth: { mode: 'experimental_jwt', accessToken: async () => 'token' },
 })
 
 const accountProviders: AccountProviderConfig[] = [
@@ -69,7 +65,6 @@ const transaction: Transaction = {
 
 void legacySdk.createAccount(accountConfig)
 void apiKeySdk.createAccount(accountConfig)
-void jwtSdk.createAccount(accountConfig)
 void transaction
 void registryFreeMfaConfig
 void actions
@@ -78,7 +73,6 @@ void mfaActions
 void passkeyActions
 void sessionActions
 void errors
-void jwtServer
 void passkeySigning
 void smartSessions
 void utils

@@ -9,7 +9,6 @@ import * as mfaActions from '@rhinestone/sdk/actions/mfa'
 import * as passkeyActions from '@rhinestone/sdk/actions/passkeys'
 import * as sessionActions from '@rhinestone/sdk/actions/smart-sessions'
 import * as errors from '@rhinestone/sdk/errors'
-import * as jwtServer from '@rhinestone/sdk/jwt-server'
 import * as passkeySigning from '@rhinestone/sdk/signing/passkeys'
 import * as smartSessions from '@rhinestone/sdk/smart-sessions'
 
@@ -18,9 +17,6 @@ const legacySdk = new RhinestoneSDK({
 })
 const apiKeySdk = new RhinestoneSDK({
   auth: { mode: 'apiKey', apiKey: 'api-key' },
-})
-const jwtSdk = new RhinestoneSDK({
-  auth: { mode: 'experimental_jwt', accessToken: async () => 'token' },
 })
 
 const accountProviders: AccountProviderConfig[] = [
@@ -47,14 +43,12 @@ void lazyCall
 void accountProviders
 void legacySdk
 void apiKeySdk
-void jwtSdk
 void actions
 void ecdsaActions
 void mfaActions
 void passkeyActions
 void sessionActions
 void errors
-void jwtServer
 void passkeySigning
 void smartSessions
 

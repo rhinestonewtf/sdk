@@ -6,7 +6,7 @@ import type { RhinestoneAccount } from './account'
 import { attachAccount, composeSdk, type SdkComposition } from './accounts'
 
 /**
- * Create accounts that share authentication, provider, bundler and paymaster settings.
+ * Create accounts that share authentication and provider settings.
  */
 class RhinestoneSDK {
   readonly #sdk: SdkComposition

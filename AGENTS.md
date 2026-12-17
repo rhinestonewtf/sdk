@@ -24,7 +24,7 @@ Docs: https://docs.rhinestone.dev/smart-wallet
 - Language: TypeScript (strict mode)
 - Testing: Vitest
 - Linting: Biome
-- Dependencies: viem (peer), @noble/curves and @scure/base (runtime), jose (optional peer for `jwt-server`)
+- Dependencies: viem (peer), @noble/curves and @scure/base (runtime)
 
 ## Docs
 
@@ -66,7 +66,7 @@ Merging the promotion PR publishes nothing. It opens a Changesets `Release` PR, 
 - Ordering and case conversion must never depend on the host locale — sort hex values with `compareHexValues` and use the default `.sort()` comparator or `toLowerCase`/`toUpperCase` elsewhere; `check:architecture` rejects `localeCompare`, `toLocale*Case`, and `Intl.Collator` in `src/`
 - Put project-scoped methods on `RhinestoneSDK`. Put operations that require an account address, owners or onchain account state on `RhinestoneAccount`.
 - Account implementations live in `/src/accounts/adapters/*.ts`
-- Public API is the union of the explicit exports from `src/index.ts` and the subpath exports in `src/package.json` (`/actions`, `/errors`, `/evm`, `/solana`, `/jwt-server`, `/smart-sessions`, etc.) — adding, renaming, or removing exports is a breaking change. Determine root exports from export declarations or the packed package; a symbol imported into `src/index.ts` only for use in a public signature is not itself a named export.
+- Public API is the union of the explicit exports from `src/index.ts` and the subpath exports in `src/package.json` (`/actions`, `/errors`, `/evm`, `/solana`, `/smart-sessions`, `/actions/ecdsa`, `/actions/passkeys`, `/actions/mfa`, `/actions/smart-sessions`, `/signing/passkeys`, `/signing/quorum`) — adding, renaming, or removing exports is a breaking change. Determine root exports from export declarations or the packed package; a symbol imported into `src/index.ts` only for use in a public signature is not itself a named export.
 - When changing the public surface (types, exports, account/action APIs, config, errors, defaults), use the `dx` skill to keep it safe and ergonomic to integrate
 - When writing or editing JSDoc on public symbols (it generates the published SDK Reference), use the `jsdoc` skill
 - The project uses `changeset` to manage releases. Create a changeset file for each fix or feature, and use the `changesets` skill when adding, editing, or reviewing SDK changelog wording. Any change that adds a public export, including a publicly thrown error, requires a minor changeset because patch changesets must preserve the exact export surface.

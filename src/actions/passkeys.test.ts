@@ -1,24 +1,8 @@
-import { type Address, encodeAbiParameters, encodeFunctionData } from 'viem'
+import { encodeAbiParameters, encodeFunctionData } from 'viem'
 import { base } from 'viem/chains'
 import { describe, expect, test, vi } from 'vitest'
 import { accountA, passkeyAccount } from '../../test/consts'
 import { RhinestoneSDK } from '..'
-import { resolveCalls } from '../calls/resolve'
-import { toEvmChainReference } from '../chains/caip2'
-import type { CallInput } from '../config/account'
-
-function resolveCallInputs(
-  calls: readonly CallInput[],
-  config: unknown,
-  chain: { id: number },
-  account: Address,
-) {
-  return resolveCalls(calls as never, {
-    account,
-    chain: toEvmChainReference(chain.id),
-    config: config as never,
-  })
-}
 
 import {
   disable as disablePasskeys,
@@ -98,17 +82,14 @@ describe('Passkeys Actions', () => {
     })
 
     test('', async () => {
-      const calls = await resolveCallInputs(
-        [
-          enablePasskeys({
-            pubKey: passkeyAccount.publicKey,
-            authenticatorId: passkeyAccount.id,
-          }),
-        ],
-        rhinestoneAccount.config.evm,
-        base,
+      const calls = await enablePasskeys({
+        pubKey: passkeyAccount.publicKey,
+        authenticatorId: passkeyAccount.id,
+      }).resolve({
+        config: rhinestoneAccount.config.evm,
+        chain: base,
         accountAddress,
-      )
+      })
       expect(calls).toEqual([
         {
           to: accountAddress,
@@ -133,12 +114,11 @@ describe('Passkeys Actions', () => {
     })
 
     test('', async () => {
-      const calls = await resolveCallInputs(
-        [disablePasskeys()],
-        rhinestoneAccount.config.evm,
-        base,
+      const calls = await disablePasskeys().resolve({
+        config: rhinestoneAccount.config.evm,
+        chain: base,
         accountAddress,
-      )
+      })
       expect(calls).toEqual([
         {
           to: accountAddress,

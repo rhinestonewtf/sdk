@@ -3,22 +3,6 @@ import { base } from 'viem/chains'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { accountA, passkeyAccount } from '../../test/consts'
 import { RhinestoneSDK } from '..'
-import { resolveCalls } from '../calls/resolve'
-import { toEvmChainReference } from '../chains/caip2'
-import type { CallInput } from '../config/account'
-
-function resolveCallInputs(
-  calls: readonly CallInput[],
-  config: unknown,
-  chain: { id: number },
-  account: Address,
-) {
-  return resolveCalls(calls as never, {
-    account,
-    chain: toEvmChainReference(chain.id),
-    config: config as never,
-  })
-}
 
 import {
   addOwner,
@@ -135,12 +119,11 @@ describe('ECDSA Actions', () => {
     })
 
     test('1/1 Owners', async () => {
-      const calls = await resolveCallInputs(
-        [enableEcdsa([MOCK_OWNER_A])],
-        rhinestoneAccount.config.evm,
-        base,
+      const calls = await enableEcdsa([MOCK_OWNER_A]).resolve({
+        config: rhinestoneAccount.config.evm,
+        chain: base,
         accountAddress,
-      )
+      })
       expect(calls).toEqual([
         {
           to: OWNABLE_VALIDATOR_ADDRESS,
@@ -151,12 +134,11 @@ describe('ECDSA Actions', () => {
     })
 
     test('1/N Owners', async () => {
-      const calls = await resolveCallInputs(
-        [enableEcdsa([MOCK_OWNER_A, MOCK_OWNER_B])],
-        rhinestoneAccount.config.evm,
-        base,
+      const calls = await enableEcdsa([MOCK_OWNER_A, MOCK_OWNER_B]).resolve({
+        config: rhinestoneAccount.config.evm,
+        chain: base,
         accountAddress,
-      )
+      })
       expect(calls).toEqual([
         {
           to: OWNABLE_VALIDATOR_ADDRESS,
@@ -167,12 +149,14 @@ describe('ECDSA Actions', () => {
     })
 
     test('M/N Owners', async () => {
-      const calls = await resolveCallInputs(
-        [enableEcdsa([MOCK_OWNER_A, MOCK_OWNER_B, MOCK_OWNER_C], 2)],
-        rhinestoneAccount.config.evm,
-        base,
+      const calls = await enableEcdsa(
+        [MOCK_OWNER_A, MOCK_OWNER_B, MOCK_OWNER_C],
+        2,
+      ).resolve({
+        config: rhinestoneAccount.config.evm,
+        chain: base,
         accountAddress,
-      )
+      })
       expect(calls).toEqual([
         {
           to: OWNABLE_VALIDATOR_ADDRESS,
@@ -189,12 +173,11 @@ describe('ECDSA Actions', () => {
     test('throws when the default validator is already initialized on-chain', async () => {
       rpcReadContract.mockResolvedValueOnce(true)
       await expect(
-        resolveCallInputs(
-          [enableEcdsa([MOCK_OWNER_A])],
-          rhinestoneAccount.config.evm,
-          base,
+        enableEcdsa([MOCK_OWNER_A]).resolve({
+          config: rhinestoneAccount.config.evm,
+          chain: base,
           accountAddress,
-        ),
+        }),
       ).rejects.toThrow(/ECDSA is already enabled/)
     })
   })
@@ -218,12 +201,11 @@ describe('ECDSA Actions', () => {
     test('throws without reading chain state', async () => {
       rpcReadContract.mockClear()
       await expect(
-        resolveCallInputs(
-          [enableEcdsa([MOCK_OWNER_A])],
-          rhinestoneAccount.config.evm,
-          base,
+        enableEcdsa([MOCK_OWNER_A]).resolve({
+          config: rhinestoneAccount.config.evm,
+          chain: base,
           accountAddress,
-        ),
+        }),
       ).rejects.toThrow(/ECDSA is already enabled/)
       expect(rpcReadContract).not.toHaveBeenCalled()
     })
@@ -243,12 +225,11 @@ describe('ECDSA Actions', () => {
     })
 
     test('', async () => {
-      const calls = await resolveCallInputs(
-        [disableEcdsa()],
-        rhinestoneAccount.config.evm,
-        base,
+      const calls = await disableEcdsa().resolve({
+        config: rhinestoneAccount.config.evm,
+        chain: base,
         accountAddress,
-      )
+      })
       expect(calls).toEqual([
         {
           to: accountAddress,
