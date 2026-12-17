@@ -118,7 +118,6 @@ function findProgramAddress(
   throw new Error('Unable to find a viable program address bump')
 }
 
-// Recognize existing paired wallets so they cannot be mistaken for state accounts.
 function locatePairedSwig(
   environment: 'development' | 'production',
   evmAccount: Address,

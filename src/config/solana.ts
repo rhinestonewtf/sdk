@@ -12,11 +12,12 @@ import { exactKeys, record } from './validate'
 
 function parseAddress(value: unknown, label: string): SolanaAddress {
   try {
-    if (typeof value === 'string') return solanaAddress(value)
+    return solanaAddress(typeof value === 'string' ? value : '')
   } catch {
-    // Report the offending configuration field.
+    throw new InvalidAccountConfigError(
+      `${label} must be a valid Solana address`,
+    )
   }
-  throw new InvalidAccountConfigError(`${label} must be a valid Solana address`)
 }
 
 function parseOwner(value: unknown): SolanaOwner {
