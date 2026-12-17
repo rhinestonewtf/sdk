@@ -46,6 +46,7 @@ import {
   InvalidAccountConfigError,
 } from '../errors/capability'
 import { createAccountExecution } from '../execution/account'
+import { assertNoCallValue } from '../execution/operation'
 import type {
   ExecutionInput,
   ExecutionReceipt,
@@ -535,6 +536,8 @@ export function createAccountFacade<C extends RhinestoneAccountConfig>(
             chain: toEvmChainReference(input.chain.id),
             config: compatibilityConfig,
           },
+          (call, callIndex) =>
+            assertNoCallValue(call, callIndex, input.chain.id),
         ),
       })
     },

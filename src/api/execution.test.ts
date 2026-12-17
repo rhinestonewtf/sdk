@@ -237,27 +237,48 @@ test('an undelegated or differently delegated EOA cannot authorize a batch', asy
   )
 })
 
-test('refuses nonzero native value anywhere in the batch before RPC', async () => {
+test('refuses nonzero native value from any direct or action call before RPC', async () => {
   const { account, rpc } = await setup()
-  const batch = fc.array(fc.constant(input.calls[0]), { maxLength: 8 })
+  const zero = input.calls[0]
+  const zeros = (count: number) => Array.from({ length: count }, () => zero)
+  const shape = fc.array(fc.option(fc.nat({ max: 3 }), { nil: undefined }), {
+    maxLength: 6,
+  })
+  const build = (entries: readonly (number | undefined)[]) =>
+    entries.map((size) =>
+      size === undefined ? zero : { resolve: async () => zeros(size) },
+    )
   await fc.assert(
     fc.asyncProperty(
-      batch,
+      shape,
+      fc.option(fc.nat({ max: 3 }), { nil: undefined }),
       fc.bigInt({ min: 1n, max: 2n ** 256n - 1n }),
-      batch,
-      async (before, value, after) => {
-        const calls = [...before, { ...input.calls[0], value }, ...after]
-        const [first, ...rest] = calls
+      shape,
+      async (before, siblings, value, after) => {
+        const refused = { ...zero, value }
+        const later = vi.fn(async () => zero)
+        const [first, ...rest] = [
+          ...build(before),
+          siblings === undefined
+            ? refused
+            : { resolve: async () => [...zeros(siblings), refused] },
+          ...build(after),
+          { resolve: later },
+        ]
         const reason = await account
-          .prepareExecution({
-            chain: base,
-            calls: [first, ...rest],
-          })
+          .prepareExecution({ chain: base, calls: [first, ...rest] })
           .catch((error) => error)
         expect(isCallValueNotSupportedError(reason)).toBe(true)
         expect(reason).toMatchObject({
-          context: { chainId: base.id, callIndex: before.length, value },
+          context: {
+            chainId: base.id,
+            callIndex:
+              before.reduce<number>((count, size) => count + (size ?? 1), 0) +
+              (siblings ?? 0),
+            value,
+          },
         })
+        expect(later).not.toHaveBeenCalled()
       },
     ),
   )

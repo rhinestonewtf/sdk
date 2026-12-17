@@ -14,15 +14,20 @@ function isLazyCall<CompatibilityConfig>(
 export async function resolveCalls<CompatibilityConfig>(
   calls: readonly UnresolvedCall<CompatibilityConfig>[],
   context: CallResolveContext<CompatibilityConfig>,
+  validate: (call: Call, index: number) => void = () => {},
 ): Promise<readonly Call[]> {
   const resolved: Call[] = []
+  const add = (call: Call) => {
+    validate(call, resolved.length)
+    resolved.push(call)
+  }
   for (const call of calls) {
     if (!isLazyCall(call)) {
-      resolved.push(call)
+      add(call)
       continue
     }
     const value = await call.resolve(context)
-    resolved.push(...(Array.isArray(value) ? value : [value]))
+    for (const item of Array.isArray(value) ? value : [value]) add(item)
   }
   return resolved
 }

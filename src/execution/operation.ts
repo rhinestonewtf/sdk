@@ -243,6 +243,20 @@ function assertSessionAuthority(session: Session) {
   }
 }
 
+export function assertNoCallValue(
+  call: Call,
+  callIndex: number,
+  chainId: number,
+): void {
+  if (call.value !== 0n) {
+    throw new CallValueNotSupportedError({
+      chainId,
+      callIndex,
+      value: call.value,
+    })
+  }
+}
+
 function operationCalls(input: IntentExecutorOperationInput): readonly Call[] {
   if (input.calls.length === 0) {
     throw new UnsupportedAccountCapabilityError(
@@ -250,14 +264,7 @@ function operationCalls(input: IntentExecutorOperationInput): readonly Call[] {
     )
   }
   return input.calls.map((call, callIndex) => {
-    const { value } = call
-    if (value !== 0n) {
-      throw new CallValueNotSupportedError({
-        chainId: input.chain.id,
-        callIndex,
-        value,
-      })
-    }
+    assertNoCallValue(call, callIndex, input.chain.id)
     return { ...call }
   })
 }
