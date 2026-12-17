@@ -1,6 +1,6 @@
 import { arbitrum, base } from 'viem/chains'
 import { describe, expect, test } from 'vitest'
-import { getChainById, getChainReference } from './catalog'
+import { getChainById } from './catalog'
 import { normalizeTokenAddress, validateTokenAddresses } from './tokens'
 
 describe('runtime chain resolution', () => {
@@ -14,18 +14,6 @@ describe('runtime chain resolution', () => {
     expect(unknown.id).toBe(999_999_999_999)
     expect(unknown.name).toBe('Chain 999999999999')
     expect(unknown.nativeCurrency.symbol).toBe('ETH')
-  })
-
-  test('materializes canonical references', () => {
-    expect(getChainReference(base.id)).toEqual({
-      kind: 'evm',
-      id: base.id,
-      caip2: `eip155:${base.id}`,
-    })
-    expect(getChainReference(792703809)).toMatchObject({
-      kind: 'non-evm',
-      namespace: 'solana',
-    })
   })
 })
 

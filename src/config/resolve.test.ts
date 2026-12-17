@@ -103,14 +103,12 @@ const accountConfigArbitrary: fc.Arbitrary<AccountConstructionInput> = fc
 const sdkInputArbitrary: fc.Arbitrary<SdkConstructionInput> = fc
   .record({
     apiKey: fc.string({ minLength: 1, maxLength: 20 }),
-    endpointUrl: fc.option(fc.webUrl(), { nil: undefined }),
     development: fc.boolean(),
     providerKind: fc.constantFrom('public', 'custom'),
     providerKey: fc.string({ minLength: 1, maxLength: 20 }),
   })
-  .map(({ apiKey, endpointUrl, development, providerKind, providerKey }) => ({
+  .map(({ apiKey, development, providerKind, providerKey }) => ({
     auth: { mode: 'apiKey' as const, apiKey },
-    ...(endpointUrl === undefined ? {} : { endpointUrl }),
     ...(development ? { useDevContracts: true } : {}),
     ...(providerKind === 'custom'
       ? {
@@ -163,7 +161,6 @@ describe('SDK config resolution', () => {
     expect(resolved).toMatchObject({
       profile: 'current-v2',
       environment: 'production',
-      orchestratorUrl: 'https://v1.orchestrator.rhinestone.dev',
       provider: { kind: 'custom', urls },
       headers,
     })
@@ -177,7 +174,6 @@ describe('SDK config resolution', () => {
   test('records custom semantic defaults for staged account materialization', () => {
     const defaults = {
       ...currentV2Defaults,
-      orchestratorUrl: 'https://custom-default.test',
       account: {
         ...currentV2Defaults.account,
         safeAdapterProfile: 'safe-legacy-v0-adapter' as const,
@@ -194,12 +190,10 @@ describe('SDK config resolution', () => {
     const staged = resolveAccountConfig(sdk, accountInput)
 
     expect(sdk.defaults).toEqual({
-      orchestratorUrl: defaults.orchestratorUrl,
       environment: defaults.environment,
       provider: defaults.provider,
       account: defaults.account,
     })
-    expect(sdk.orchestratorUrl).toBe('https://custom-default.test')
     expect(staged.account.kind === 'safe' && staged.account.adapter).toEqual({
       source: 'default',
       profile: 'safe-legacy-v0-adapter',
@@ -212,9 +206,9 @@ describe('SDK config resolution', () => {
       captureLegacySdkConfig(sdkInput, {}),
     )
     expect(
-      materializeAccountInvocationContext(sdk, compatibility, 'get-address').sdk
-        .orchestratorUrl,
-    ).toBe('https://custom-default.test')
+      materializeAccountInvocationContext(sdk, compatibility, 'get-address')
+        .account,
+    ).toEqual(staged)
   })
 
   test('materializes fresh contexts from a fixed profile, shared auth, and live compatibility state', () => {
@@ -268,7 +262,6 @@ describe('SDK config resolution', () => {
     const expiration = new Date('2030-01-01T00:00:00.000Z')
     const sdk = resolveSdkConfig({
       auth: { mode: 'apiKey' as const, apiKey: 'test' },
-      endpointUrl: 'https://orchestrator.test',
       provider: { type: 'custom', urls: { 1: 'https://rpc.test' } },
       useDevContracts: true,
       headers: { 'x-test': 'value' },
@@ -719,7 +712,6 @@ describe('account invocation materialization', () => {
       urls: { 1: 'https://replacement.test' },
     }
     compatibility.headers = { replacement: 'true' }
-    compatibility.endpointUrl = 'https://replacement-orchestrator.test'
     compatibility.useDevContracts = true
     compatibility.owners = {
       type: 'ecdsa',
@@ -742,7 +734,6 @@ describe('account invocation materialization', () => {
     expect(context.sdk).toMatchObject({
       profile: 'current-v2',
       environment: 'development',
-      orchestratorUrl: 'https://replacement-orchestrator.test',
       provider: {
         kind: 'custom',
         urls: compatibility.provider.urls,
@@ -777,7 +768,6 @@ describe('account invocation materialization', () => {
 
     expect(context.sdk).toMatchObject({
       environment: 'production',
-      orchestratorUrl: 'https://v1.orchestrator.rhinestone.dev',
       provider: { kind: 'public' },
       headers: {},
     })

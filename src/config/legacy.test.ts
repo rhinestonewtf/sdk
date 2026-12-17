@@ -17,7 +17,6 @@ describe('legacy account config compatibility', () => {
     const headers = { 'x-test': 'value' }
     const sdkInput = {
       auth: { mode: 'apiKey' as const, apiKey: 'current-secret' },
-      endpointUrl: 'https://orchestrator.test',
       provider,
       headers,
       useDevContracts: true,
@@ -65,7 +64,6 @@ describe('legacy account config compatibility', () => {
     expect(Object.keys(compatibilityConfig)).toEqual([
       'owners',
       '_authProvider',
-      'endpointUrl',
       'provider',
       'useDevContracts',
       'headers',
@@ -78,7 +76,6 @@ describe('legacy account config compatibility', () => {
     const accountInput: AccountConstructionInput = { owners }
     const compatibilityConfig = createLegacyAccountConfig(accountInput, {
       authProvider: {},
-      endpointUrl: undefined,
       provider: undefined,
       useDevContracts: undefined,
       headers: undefined,
@@ -134,8 +131,8 @@ describe('legacy account config compatibility', () => {
     expect(first).not.toBe(second)
     expect(first._authProvider).toBe(authProvider)
     expect(second._authProvider).toBe(authProvider)
-    first.endpointUrl = 'https://first.test'
-    expect(second.endpointUrl).toBeUndefined()
+    first.useDevContracts = true
+    expect(second.useDevContracts).toBeUndefined()
   })
 
   test('public methods retain the captured config after property reassignment', async () => {

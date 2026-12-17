@@ -1,13 +1,6 @@
 import { ed25519 } from '@noble/curves/ed25519'
 import { base58 } from '@scure/base'
-import {
-  type Address,
-  bytesToHex,
-  type Hex,
-  hexToBytes,
-  isAddress,
-  sha256,
-} from 'viem'
+import { type Address, bytesToHex, type Hex, hexToBytes, sha256 } from 'viem'
 import { type SolanaAddress, solanaAddress } from '../../chains/non-evm'
 import { compressedCurvePoint } from './keys'
 
@@ -32,23 +25,9 @@ const SWIG_PROGRAM_ADDRESS = solanaAddress(
   'swigypWHEksbC64pWKwah1WTeh9JXwx8H1rJHLdbQMB',
 )
 
-declare const swigNamespaceBrand: unique symbol
-
-type SwigNamespace = string & { readonly [swigNamespaceBrand]: true }
-
 type ProgramAddress = {
   readonly address: SolanaAddress
   readonly bump: number
-}
-
-type SwigLocation = {
-  readonly namespace: SwigNamespace
-  readonly evmAccount: Address
-  readonly id: Uint8Array
-  readonly swig: SolanaAddress
-  readonly swigBump: number
-  readonly wallet: SolanaAddress
-  readonly walletBump: number
 }
 
 class OnCurveAddressError extends Error {}
@@ -139,35 +118,18 @@ function findProgramAddress(
   throw new Error('Unable to find a viable program address bump')
 }
 
-function asSwigNamespace(value: string): SwigNamespace {
-  if (!/^[a-z0-9-]{1,32}$/.test(value)) {
-    throw new TypeError(
-      `Invalid Swig namespace "${value}": expected 1-32 chars of [a-z0-9-]`,
-    )
-  }
-  return value as SwigNamespace
-}
-
-/**
- * The Swig namespace each environment's orchestrator derives EVM-paired Swigs
- * under (its `SOLANA_SWIG_NAMESPACE`). A mismatch derives a different Swig than
- * the backend expects, so these must track the deployed configuration.
- */
-const MANAGED_SWIG_NAMESPACES = {
-  development: 'dev-v1',
-  production: 'prod-v1',
-} as const
-
-function swigId(namespace: SwigNamespace, evmAccount: Address): Uint8Array {
-  if (!isAddress(evmAccount, { strict: false })) {
-    throw new TypeError(`Invalid EVM account address: ${evmAccount}`)
-  }
-  return sha256(
+function locatePairedSwig(
+  environment: 'development' | 'production',
+  evmAccount: Address,
+): SwigIdLocation {
+  const namespace = environment === 'development' ? 'dev-v1' : 'prod-v1'
+  const id = sha256(
     textEncoder.encode(
       `rhinestone:swig:v1:${namespace}:${evmAccount.toLowerCase()}`,
     ),
     'bytes',
   )
+  return locateSwigById(id)
 }
 
 /** The asset-holding wallet PDA of a Swig state account. */
@@ -207,26 +169,19 @@ function locateSwigById(id: Uint8Array): SwigIdLocation {
   return { id, ...locateSwigBySeeds([SWIG_SEED, id]) }
 }
 
-/** The root a reserved Swig commits to, as `initData.authority` names it. */
-export type SwigReservationOwner = {
+type SwigReservationOwner = {
   readonly kind: keyof typeof RESERVATION_AUTHORITY_TYPES
   readonly publicKey: Hex
 }
 
-type ReservedSwigLocation = SwigAccounts & {
-  /** The reservation package, 100 bytes as lowercase hex. */
-  readonly reservation: Hex
-}
-
 /**
- * The Swig reserved for `owner` at account index 0 (an all-zero salt, Swig's
- * default), and the package that activates it with `owner` as its root.
+ * The Swig reserved for `owner` at account index 0 (an all-zero salt).
  * `undefined` when the key is not a point on its curve: the program never
  * activates a package for one, so its address could hold funds for good.
  */
 function locateReservedSwig(
   owner: SwigReservationOwner,
-): ReservedSwigLocation | undefined {
+): SwigAccounts | undefined {
   const publicKey = compressedCurvePoint(owner.kind, owner.publicKey)
   if (!publicKey) return undefined
   const type = RESERVATION_AUTHORITY_TYPES[owner.kind]
@@ -241,22 +196,7 @@ function locateReservedSwig(
     concatBytes([RESERVATION_DOMAIN, reservation]),
     'bytes',
   )
-  return {
-    reservation: bytesToHex(reservation),
-    ...locateSwigBySeeds([RESERVATION_DOMAIN, commitment]),
-  }
-}
-
-function locateSwig(
-  namespace: SwigNamespace,
-  evmAccount: Address,
-): SwigLocation {
-  const normalizedAccount = evmAccount.toLowerCase() as Address
-  return {
-    namespace,
-    evmAccount: normalizedAccount,
-    ...locateSwigById(swigId(namespace, normalizedAccount)),
-  }
+  return locateSwigBySeeds([RESERVATION_DOMAIN, commitment])
 }
 
 /**
@@ -287,16 +227,13 @@ function createSolanaSwigId(): {
   return { id: bytesToHex(id), swig: location.swig, wallet: location.wallet }
 }
 
-export type { ProgramAddress, SwigIdLocation, SwigLocation, SwigNamespace }
 export {
-  MANAGED_SWIG_NAMESPACES,
   SWIG_PROGRAM_ADDRESS,
-  asSwigNamespace,
   createProgramAddress,
   createSolanaSwigId,
   findProgramAddress,
+  locatePairedSwig,
   locateReservedSwig,
-  locateSwig,
   locateSwigById,
   locateSwigWallet,
 }

@@ -300,12 +300,13 @@ describe('orchestrator-v2 client', () => {
   describe('configured', () => {
     test('development targets the dev host', async () => {
       const fetch = vi.fn(async () => created())
-      const config = resolveSdkConfig({
-        auth: { mode: 'apiKey', apiKey: 'secret' },
+      const widened = {
+        auth: { mode: 'apiKey' as const, apiKey: 'secret' },
         endpointUrl: 'https://v1.orchestrator.example',
         headers: { 'x-custom': 'value' },
         useDevContracts: true,
-      })
+      }
+      const config = resolveSdkConfig(widened)
 
       await createConfiguredOrchestratorV2Client(config, fetch)?.submitIntent(
         intent,

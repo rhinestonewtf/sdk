@@ -45,7 +45,6 @@ import {
   AccountVmNotConfiguredError,
   InvalidAccountConfigError,
   isAccountCapabilityError,
-  ManagedSolanaAccountNotSupportedError,
   UnsupportedAccountCapabilityError,
 } from './capability'
 import {
@@ -53,12 +52,10 @@ import {
   ExecutionError,
   ExecutionExpiredError,
   InvalidOperationExpiryError,
-  InvalidSolanaTransactionArtifactError,
   isCallValueNotSupportedError,
   isExecutionError,
   isExecutionExpiredError,
   isInvalidOperationExpiryError,
-  isInvalidSolanaTransactionArtifactError,
   isWaitForExecutionTimeoutError,
   WaitForExecutionTimeoutError,
 } from './execution'
@@ -88,7 +85,6 @@ export {
   AccountCapabilityError,
   AccountVmNotConfiguredError,
   InvalidAccountConfigError,
-  ManagedSolanaAccountNotSupportedError,
   UnsupportedAccountCapabilityError,
   // Execution
   CallValueNotSupportedError,
@@ -96,8 +92,6 @@ export {
   InvalidOperationExpiryError,
   isCallValueNotSupportedError,
   isExecutionExpiredError,
-  InvalidSolanaTransactionArtifactError,
-  isInvalidSolanaTransactionArtifactError,
   isInvalidOperationExpiryError,
   isWaitForExecutionTimeoutError,
   isExecutionError,

@@ -15,7 +15,6 @@ export type ResolvedProvider =
     }
 
 export interface ResolvedSdkDefaultSelections {
-  readonly orchestratorUrl: string
   readonly environment: 'production'
   readonly provider: 'public'
   readonly account: {
@@ -31,7 +30,6 @@ export interface ResolvedSdkConfig {
   readonly defaults: ResolvedSdkDefaultSelections
   readonly environment: 'production' | 'development'
   readonly auth: ResolvedAuth
-  readonly orchestratorUrl: string
   readonly provider: ResolvedProvider
   readonly headers: Readonly<Record<string, string>>
 }

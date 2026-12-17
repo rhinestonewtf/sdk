@@ -1,5 +1,3 @@
-import type { Address } from 'viem'
-
 export interface EvmChainReference {
   readonly kind: 'evm'
   readonly id: number
@@ -14,17 +12,3 @@ export interface NonEvmChainReference {
 }
 
 export type ChainReference = EvmChainReference | NonEvmChainReference
-
-export interface EvmTokenReference {
-  readonly kind: 'evm-token'
-  readonly chain: EvmChainReference
-  readonly address: Address
-}
-
-export interface NonEvmTokenReference {
-  readonly kind: 'non-evm-token'
-  readonly chain: NonEvmChainReference
-  readonly address: string
-}
-
-export type TokenReference = EvmTokenReference | NonEvmTokenReference

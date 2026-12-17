@@ -1377,11 +1377,8 @@ type SolanaOwner =
 interface SolanaManagedAccountConfig {
   owner: SolanaOwner
   /**
-   * Swig state account of an existing Swig: one minted with
-   * `createSolanaSwigId()`, or the Swig derived
-   * from the managed EVM account. Omit it to use the Swig derived from
-   * `owner`. Its asset-holding wallet PDA is derived, so never pass a wallet,
-   * such as the address `getAddress('solana')` returns.
+   * Swig state account address. Omit it to derive the Swig from `owner`.
+   * Never pass the wallet address returned by `getAddress('solana')`.
    */
   swig?: SolanaAddress
   address?: never
@@ -1416,8 +1413,6 @@ type AuthConfig = ApiKeyAuth
 
 interface RhinestoneSDKConfigBase {
   provider?: ProviderConfig
-  /** @internal */
-  endpointUrl?: string
   /**
    * Use development contracts and the development orchestrator. Required
    * for `submitExecution` while production submission is unavailable.

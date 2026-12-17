@@ -9,7 +9,6 @@ export interface SdkSemanticConfigDefaults extends SemanticConfigDefaults {
 }
 
 const baseDefaults = {
-  orchestratorUrl: 'https://v1.orchestrator.rhinestone.dev',
   environment: 'production',
   provider: 'public',
   account: { kind: 'nexus' },

@@ -7,17 +7,6 @@ import type {
   TypedData,
   TypedDataDefinition,
 } from 'viem'
-import { isAddressEqual } from 'viem'
-import { publicKeyToAddress } from 'viem/utils'
-import type { SwigReservationOwner } from '../accounts/solana/address'
-import {
-  asSwigNamespace,
-  locateSwig,
-  locateSwigWallet,
-  MANAGED_SWIG_NAMESPACES,
-} from '../accounts/solana/address'
-import { compressedCurvePoint } from '../accounts/solana/keys'
-import { compressP256PublicKey } from '../accounts/solana/passkey'
 import { resolveCalls } from '../calls/resolve'
 import { toEvmChainReference } from '../chains/caip2'
 import type { SolanaAddress } from '../chains/non-evm'
@@ -30,19 +19,12 @@ import type {
   Session,
   SignerSet,
   SolanaManagedAccountConfig,
-  SolanaOwner,
   SolanaStandaloneAccountConfig,
 } from '../config/account'
 import type { LegacyAccountConfig } from '../config/legacy'
 import { materializeAccountInvocationContext } from '../config/resolve'
-import type {
-  AccountInvocationContext,
-  ResolvedSdkConfig,
-} from '../config/resolved'
-import {
-  AccountVmNotConfiguredError,
-  InvalidAccountConfigError,
-} from '../errors/capability'
+import type { AccountInvocationContext } from '../config/resolved'
+import { AccountVmNotConfiguredError } from '../errors/capability'
 import { createAccountExecution } from '../execution/account'
 import { assertNoCallValue } from '../execution/operation'
 import type {
@@ -381,17 +363,25 @@ export type RhinestoneAccount<
       ? SolanaStandaloneAccount<C>
       : Readonly<Record<never, never>>)
 
-function referenceChain(): import('../chains/types').EvmChainReference {
-  // Account addresses are CREATE2 and chain-independent, so initialization only
-  // needs some EVM chain reference. With no bundled chain set, use mainnet.
-  return toEvmChainReference(1)
+export function getEvmAddress(
+  composition: CoreComposition<LegacyAccountConfig<unknown>>,
+  config: LegacyAccountConfig<unknown>,
+): Address {
+  const ctx = materializeAccountInvocationContext(
+    composition.config,
+    config,
+    'get-address',
+  )
+  return composition
+    .createAccount(ctx)
+    .workflows.getAddress(ctx, toEvmChainReference(1))
 }
 
 export function createAccountFacade<C extends RhinestoneAccountConfig>(
   compatibilityConfig: LegacyAccountConfig<unknown>,
   publicConfig: Readonly<C>,
   composition: CoreComposition<LegacyAccountConfig<unknown>>,
-  swigNamed = true,
+  solanaAddress?: SolanaAddress,
 ): ManagedEvmAccount<C> {
   const context = (
     method: AccountInvocationContext<LegacyAccountConfig<unknown>>['method'],
@@ -404,8 +394,6 @@ export function createAccountFacade<C extends RhinestoneAccountConfig>(
   const workflowsFor = (
     ctx: AccountInvocationContext<LegacyAccountConfig<unknown>>,
   ) => composition.createAccount(ctx).workflows
-  const getEvmAddress = (ctx = context('get-address')) =>
-    workflowsFor(ctx).getAddress(ctx, referenceChain())
   const execution = createAccountExecution({
     prepare: (input) => {
       const ctx = context('prepare-execution')
@@ -424,37 +412,6 @@ export function createAccountFacade<C extends RhinestoneAccountConfig>(
       return workflowsFor(ctx).waitForExecution(ctx, submitted, timeout)
     },
   })
-  const solana = (() => {
-    const branch = publicConfig.solana
-    // `attachAccount` captures a managed entry with its Swig, derived from the
-    // owner when the configuration names none.
-    if (!branch || !('owner' in branch) || !branch.owner || !branch.swig) {
-      return undefined
-    }
-    const ctx = context('get-address')
-    const identity = getEvmAddress(ctx)
-    // A smart account's address differs per environment. Only a named `swig`
-    // can be the wallet of the Swig that address pairs with in the other one.
-    const otherCtx = swigNamed
-      ? materializeAccountInvocationContext(
-          composition.config,
-          {
-            ...compatibilityConfig,
-            useDevContracts: ctx.sdk.environment === 'production',
-          },
-          'get-address',
-        )
-      : undefined
-    return createSolanaOrigin({
-      owner: branch.owner,
-      swigAddress: branch.swig,
-      walletAddress: locateSwigWallet(branch.swig).address,
-      evmRecipient: identity,
-      evmAddressInOtherEnvironment:
-        otherCtx &&
-        workflowsFor(otherCtx).getAddress(otherCtx, referenceChain()),
-    })
-  })()
   const account: ManagedEvmAccount<C> = {
     config: publicConfig as Readonly<CapturedConfig<C>>,
     async prepareExecution({ calls, ...input }) {
@@ -463,7 +420,7 @@ export function createAccountFacade<C extends RhinestoneAccountConfig>(
         calls: await resolveCalls(
           calls.map((call) => adaptCall(call, input.chain)),
           {
-            account: getEvmAddress(),
+            account: getEvmAddress(composition, compatibilityConfig),
             chain: toEvmChainReference(input.chain.id),
             config: compatibilityConfig,
           },
@@ -511,21 +468,9 @@ export function createAccountFacade<C extends RhinestoneAccountConfig>(
     },
     waitForExecution: execution.waitForExecution,
     getAddress: ((vm: AccountVm): Address | SolanaAddress => {
-      if (vm === 'solana') {
-        if (
-          publicConfig.solana &&
-          'address' in publicConfig.solana &&
-          publicConfig.solana.address
-        ) {
-          return publicConfig.solana.address
-        }
-        if (solana) return solana.walletAddress
-        throw new AccountVmNotConfiguredError('solana')
-      }
-      if (vm !== 'evm' || !publicConfig.evm) {
-        throw new AccountVmNotConfiguredError(String(vm))
-      }
-      return getEvmAddress()
+      if (vm === 'solana' && solanaAddress) return solanaAddress
+      if (vm === 'evm') return getEvmAddress(composition, compatibilityConfig)
+      throw new AccountVmNotConfiguredError(String(vm))
     }) as ManagedEvmAccount<C>['getAddress'],
     getSessionDetails(sessions, options) {
       const ctx = context('get-session-details')
@@ -563,130 +508,6 @@ export function createAccountFacade<C extends RhinestoneAccountConfig>(
     },
   }
   return account
-}
-
-/**
- * The orchestrator each environment serves managed Solana from. Any other
- * environment/endpoint pair has no matching Swig namespace behind it.
- */
-const MANAGED_SOLANA_ENDPOINTS = {
-  development: 'https://dev.v1.orchestrator.rhinestone.dev',
-  production: 'https://v1.orchestrator.rhinestone.dev',
-} as const satisfies Record<ResolvedSdkConfig['environment'], string>
-
-export function isManagedSolanaEndpoint(
-  environment: ResolvedSdkConfig['environment'],
-  orchestratorUrl: string,
-): boolean {
-  return (
-    Object.hasOwn(MANAGED_SOLANA_ENDPOINTS, environment) &&
-    orchestratorUrl.replace(/\/+$/u, '') ===
-      MANAGED_SOLANA_ENDPOINTS[environment]
-  )
-}
-
-/** The explicitly selected Swig and optional local EVM composition. */
-export interface SolanaSource {
-  readonly owner: SolanaOwner
-  readonly walletAddress: SolanaAddress
-  readonly swigAddress: SolanaAddress
-  /** The account's EVM address, managed or receiver. */
-  readonly evmRecipient?: Address
-  /** The managed EVM account's address in the other environment. */
-  readonly evmAddressInOtherEnvironment?: Address
-}
-
-/**
- * Check both namespaces because an EOA's address is shared across environments.
- */
-function findPairedWallet(source: SolanaSource) {
-  const evmAddresses = [
-    source.evmRecipient,
-    source.evmAddressInOtherEnvironment,
-    source.owner.type === 'ecdsa' ? source.owner.account.address : undefined,
-  ]
-  for (const evmAddress of evmAddresses) {
-    if (!evmAddress) continue
-    for (const [environment, namespace] of Object.entries(
-      MANAGED_SWIG_NAMESPACES,
-    )) {
-      const paired = locateSwig(asSwigNamespace(namespace), evmAddress)
-      if (paired.wallet === source.swigAddress) {
-        return { evmAddress, environment, swig: paired.swig }
-      }
-    }
-  }
-  return undefined
-}
-
-/**
- * The permanent root role a managed Solana owner installs on its Swig, from
- * the owner's own key and never from caller input. `refuse` throws when an
- * ECDSA owner carries no public key for its `address`, or a passkey's key is
- * not a point on P-256.
- */
-export function solanaRootAuthority(
-  owner: SolanaOwner,
-  refuse: (message: string) => never,
-): SwigReservationOwner {
-  if (owner.type === 'passkey') {
-    // Check x and y: compressing keeps only y's parity, which turns a key with
-    // a wrong y into another valid point that the passkey cannot sign for.
-    if (!compressedCurvePoint('secp256r1', owner.account.publicKey)) {
-      return refuse("The passkey's public key is not a point on P-256.")
-    }
-    return {
-      kind: 'secp256r1',
-      publicKey: compressP256PublicKey(owner.account.publicKey),
-    }
-  }
-  const publicKey = (owner.account as { publicKey?: unknown }).publicKey
-  if (
-    typeof publicKey !== 'string' ||
-    !/^0x04[0-9a-fA-F]{128}$/u.test(publicKey)
-  ) {
-    return refuse(
-      "Creating a Swig installs the ECDSA owner's public key as its root, and this owner account carries no uncompressed (`0x04…`) `publicKey`. Configure the Solana owner with a viem local account (such as `privateKeyToAccount`), which carries one.",
-    )
-  }
-  if (
-    !isAddressEqual(publicKeyToAddress(publicKey as Hex), owner.account.address)
-  ) {
-    return refuse(
-      "The ECDSA owner's `publicKey` does not belong to its `address`.",
-    )
-  }
-  return { kind: 'secp256k1', publicKey: publicKey as Hex }
-}
-
-function createSolanaOrigin(source: SolanaSource) {
-  // A wallet's wallet belongs to no Swig: funds sent to it are lost.
-  const pairedWallet = findPairedWallet(source)
-  if (pairedWallet) {
-    throw new InvalidAccountConfigError(
-      `\`solana.swig\` is the wallet of the Swig paired with ${pairedWallet.evmAddress} in ${pairedWallet.environment}: configure its state account, ${pairedWallet.swig}, instead.`,
-    )
-  }
-  return { walletAddress: source.walletAddress }
-}
-
-/**
- * The restricted facade of a managed Solana account without managed EVM
- * capabilities. An optional EVM receiver is used only for address access.
- */
-export function createSolanaAccountFacade<C extends RhinestoneAccountConfig>(
-  source: SolanaSource,
-  publicConfig: Readonly<C>,
-): SolanaStandaloneAccount<C> {
-  createSolanaOrigin(source)
-  return {
-    config: publicConfig as Readonly<CapturedConfig<C>>,
-    getAddress: ((vm: AccountVm) => {
-      if (vm === 'solana') return source.walletAddress
-      if (vm === 'evm' && source.evmRecipient) return source.evmRecipient
-      throw new AccountVmNotConfiguredError(String(vm))
-    }) as RhinestoneAccountBase<C>['getAddress'],
-  }
 }
 
 function adaptCall(call: CallInput, chain: Chain) {

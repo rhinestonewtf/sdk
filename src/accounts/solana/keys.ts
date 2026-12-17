@@ -21,23 +21,6 @@ const CURVES = {
 const HEX = /^0x(?:[0-9a-fA-F]{2})+$/u
 
 /**
- * SEC1-compresses a public key on any short-Weierstrass curve with 32-byte
- * coordinates: a 64-byte x‖y or a 65-byte `0x04`-prefixed key gets the prefix
- * from y's parity, and a 33-byte compressed key passes through. `undefined` for
- * any other shape. The point is not checked to lie on a curve.
- */
-export function compressSec1PublicKey(publicKey: Hex): Hex | undefined {
-  const bytes = hexToBytes(publicKey)
-  if (bytes.length === 33 && (bytes[0] === 2 || bytes[0] === 3)) {
-    return publicKey
-  }
-  const point = uncompressedPoint(bytes)
-  if (!point) return undefined
-  const prefix = point[63]! % 2 === 0 ? 0x02 : 0x03
-  return bytesToHex(new Uint8Array([prefix, ...point.subarray(0, 32)]))
-}
-
-/**
  * The compressed, lowercase form of a public key that is a point on `curve`,
  * from 33-byte compressed, 65-byte uncompressed or 64-byte x‖y hex.
  */
@@ -59,7 +42,8 @@ export function compressedCurvePoint(
   }
   const point = uncompressedPoint(bytes)
   if (!point || !onCurve(params, point)) return undefined
-  return compressSec1PublicKey(value)?.toLowerCase() as Hex
+  const prefix = point[63]! % 2 === 0 ? 0x02 : 0x03
+  return bytesToHex(new Uint8Array([prefix, ...point.subarray(0, 32)]))
 }
 
 function uncompressedPoint(bytes: Uint8Array): Uint8Array | undefined {

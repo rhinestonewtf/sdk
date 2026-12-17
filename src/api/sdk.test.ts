@@ -1,19 +1,15 @@
 import { privateKeyToAccount } from 'viem/accounts'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { OwnersFieldRequiredError } from '../accounts/error'
-import { asSwigNamespace, locateSwig } from '../accounts/solana/address'
 import { solanaAddress } from '../chains/non-evm'
 import {
   AccountVmNotConfiguredError,
   InvalidAccountConfigError,
-  ManagedSolanaAccountNotSupportedError,
 } from '../errors/capability'
 import { RhinestoneSDK } from './sdk'
 
 const owner = privateKeyToAccount(`0x${'11'.repeat(32)}`)
 const receiver = solanaAddress('11111111111111111111111111111111')
-const location = locateSwig(asSwigNamespace('dev-v1'), owner.address)
-const swig = location.swig
 
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -37,7 +33,7 @@ describe('RhinestoneSDK', () => {
     }).createAccount({ solana: { address: receiver } })
 
     expect(account.getAddress('solana')).toBe(receiver)
-    expect('prepareTransaction' in account).toBe(false)
+    expect('prepareExecution' in account).toBe(false)
     expect(Object.isFrozen(account.config)).toBe(true)
     expect(Reflect.deleteProperty(account.config, 'solana')).toBe(false)
     expect(Reflect.set(account.config, 'solana', { address: receiver })).toBe(
@@ -56,26 +52,34 @@ describe('RhinestoneSDK', () => {
     })
     const evm = { account: { type: 'eoa' as const }, eoa: owner }
     const evmOnly = await sdk.createAccount({ evm })
-    const combined = await sdk.createAccount({
-      evm,
-      solana: { address: receiver },
-    })
+    const solana = { address: receiver }
+    const combined = await sdk.createAccount({ evm, solana })
+    solana.address = solanaAddress(
+      '7vQDpvZtkebG86pDVWMfWqPt5d463gFFXW9VcLRQsLoq',
+    )
 
     expect(combined.getAddress('evm')).toBe(evmOnly.getAddress('evm'))
     expect(combined.getAddress('solana')).toBe(receiver)
+    expect(combined.config.solana.address).toBe(receiver)
   })
 
-  test('rejects managed Solana before composing a partial EVM account', async () => {
-    const sdk = new RhinestoneSDK({
-      auth: { mode: 'apiKey' as const, apiKey: 'offline' },
-      endpointUrl: 'https://orchestrator.example',
+  test('derives the same Swig across environments and EVM configurations', async () => {
+    const auth = { mode: 'apiKey' as const, apiKey: 'offline' }
+    const solana = { owner: { type: 'ecdsa' as const, account: owner } }
+    const standalone = await new RhinestoneSDK({ auth }).createAccount({
+      solana,
     })
-    await expect(
-      sdk.createAccount({
-        evm: { account: { type: 'eoa' }, eoa: owner },
-        solana: { owner: { type: 'ecdsa', account: owner }, swig },
-      }),
-    ).rejects.toThrow(ManagedSolanaAccountNotSupportedError)
+    const combined = await new RhinestoneSDK({
+      auth,
+      useDevContracts: true,
+    }).createAccount({
+      evm: { account: { type: 'eoa' }, eoa: owner },
+      solana,
+    })
+    expect(standalone.getAddress('solana')).toBe(combined.getAddress('solana'))
+    expect(standalone.config.solana.swig).toBe(combined.config.solana.swig)
+    expect('prepareExecution' in standalone).toBe(false)
+    expect('prepareExecution' in combined).toBe(true)
   })
 
   test.each([

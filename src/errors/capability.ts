@@ -19,21 +19,6 @@ class InvalidAccountConfigError extends AccountCapabilityError {
   }
 }
 
-/**
- * Thrown when managed Solana capability is requested outside a supported
- * environment and endpoint pair.
- */
-class ManagedSolanaAccountNotSupportedError extends AccountCapabilityError {
-  constructor(message?: string) {
-    super(
-      message ??
-        "Managed Solana accounts are available only on production with the default endpoint `https://v1.orchestrator.rhinestone.dev`, or with `useDevContracts: true` and `endpointUrl: 'https://dev.v1.orchestrator.rhinestone.dev'`. Use an address-only Solana receiver elsewhere.",
-      { vm: 'solana' },
-    )
-    this.name = 'ManagedSolanaAccountNotSupportedError'
-  }
-}
-
 /** Thrown when an address is requested for a VM absent from the account. */
 class AccountVmNotConfiguredError extends AccountCapabilityError {
   constructor(vm: string) {
@@ -60,7 +45,6 @@ export {
   AccountCapabilityError,
   AccountVmNotConfiguredError,
   InvalidAccountConfigError,
-  ManagedSolanaAccountNotSupportedError,
   UnsupportedAccountCapabilityError,
   isAccountCapabilityError,
 }
