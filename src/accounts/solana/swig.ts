@@ -10,13 +10,10 @@ const AUTHORITY_TYPES = { 3: 'secp256k1', 5: 'secp256r1' } as const
 
 type SwigAuthorityKind = (typeof AUTHORITY_TYPES)[keyof typeof AUTHORITY_TYPES]
 
-/** A Swig role that a secp256k1 or secp256r1 key signs for. */
 interface SwigRole {
   readonly id: number
   readonly kind: SwigAuthorityKind
-  /** The 33-byte compressed public key of the role's authority. */
   readonly publicKey: Hex
-  /** The last counter the role consumed. The next signature must use one more. */
   readonly counter: number
 }
 

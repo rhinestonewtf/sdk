@@ -39,15 +39,13 @@ the template — every part below maps to a rendered section.
 | `@example` | the **Usage** code block. Omit it and a snippet is synthesized from the signature — correct but lifeless. |
 | `@remarks` | a `<Note>` callout |
 | `experimental_` prefix on the symbol | an experimental `<Warning>` (added automatically — don't write it by hand) |
-| `@see` / `{@link Symbol}` | a **See also** entry, resolved by bare symbol name to its page; a method name shared by account capabilities resolves within the same capability |
+| `@see` / `{@link Symbol}` | a **See also** entry, resolved by bare symbol name to its page |
 
 ## Canonical location
 
 For methods on the account instance (the object returned by `createAccount`),
-put JSDoc on the capability interface member that exposes it:
-`RhinestoneAccountBase`, `ManagedEvmAccount`, or `ManagedSolanaAccount`. Do not
-put it on the composed `RhinestoneAccount` alias or an inner implementation;
-TypeDoc does not use those locations for the reference.
+put JSDoc on the member of the manifest entry's `container`;
+`scripts/reference/manifest.test.ts` fails when it has none.
 
 ## Patterns
 

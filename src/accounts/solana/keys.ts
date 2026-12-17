@@ -46,7 +46,6 @@ export function compressedCurvePoint(
   return bytesToHex(new Uint8Array([prefix, ...point.subarray(0, 32)]))
 }
 
-/** The `0x04`-prefixed uncompressed form of a public key on `curve`. */
 export function uncompressedCurvePoint(
   curve: keyof typeof CURVES,
   value: Hex,

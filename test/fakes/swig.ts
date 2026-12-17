@@ -5,7 +5,6 @@ import { type Hex, hexToBytes } from 'viem'
 export interface FakeSwigRole {
   readonly id: number
   readonly kind: 'secp256k1' | 'secp256r1'
-  /** A 33-byte compressed key, or the private key it is derived from. */
   readonly publicKey?: Hex
   readonly privateKey?: Uint8Array
   readonly counter: number
@@ -19,7 +18,6 @@ export function compressedRoleKey(role: FakeSwigRole): Uint8Array {
     : p256.getPublicKey(role.privateKey, true)
 }
 
-/** A Swig state account in the program's layout, with no actions per role. */
 export function swigAccountData(
   roles: readonly FakeSwigRole[],
   version: 'v1' | 'v2' = 'v2',
@@ -55,7 +53,6 @@ export function swigAccountData(
   return data
 }
 
-/** Set the stored counter of the role at `index`, as a landed signature does. */
 export function withRoleCounter(
   data: Uint8Array,
   index: number,

@@ -147,8 +147,10 @@ export interface ManagedSolanaAccount {
    *
    * The signature commits to the current slot and the role's next counter. It
    * expires 60 slots later, about 24 seconds, so submit it right away.
+   * `expires` counts only the time left once the owner has signed.
    * @param prepared The original handle from this account's `prepareExecution`.
    * @returns The signed instructions and the intent ID to submit them under.
+   * @throws ExecutionExpiredError when the owner took longer than the 60 slots to sign; prepare and sign again
    * @throws UnsupportedAccountCapabilityError when `prepared` is not an original handle of this account instance, or a passkey assertion exceeds what the Swig program accepts
    * @example
    * ```ts
@@ -184,10 +186,10 @@ export interface ManagedSolanaAccount {
   /**
    * Wait for a submitted Solana execution to land.
    *
-   * Reads the Swig through the cluster's public RPC until the signed role
-   * counter is consumed, then finds the transaction that consumed it. Expiry
-   * is reported once a finalized slot passes the signature's last valid slot,
-   * so it is final and safe to re-sign.
+   * Searches the Swig's transactions through the cluster's public RPC for the
+   * signed instructions. Expiry is reported only after a finalized slot passes
+   * the signature's last valid slot and a finalized search of that window
+   * found no run, so it is final and safe to re-sign.
    * @param submitted The handle returned by this account's `submitExecution`.
    * @param options `timeout` in milliseconds, three minutes by default.
    * @returns The signature and slot of the transaction that ran the execution.

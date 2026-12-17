@@ -43,7 +43,6 @@ interface SwigSignRequest {
   readonly kind: 'secp256k1' | 'secp256r1'
   readonly instructions: readonly SwigInstruction[]
   readonly slot: bigint
-  /** The counter this signature consumes: the role's stored counter plus one. */
   readonly counter: number
 }
 
@@ -51,17 +50,11 @@ interface SwigSignPayload {
   readonly request: SwigSignRequest
   readonly accounts: readonly SwigAccountMeta[]
   readonly compactInstructions: Uint8Array
-  /**
-   * What the authority signs: the digest's hex text for secp256k1, signed as
-   * an EIP-191 message, or the digest itself as the WebAuthn challenge.
-   */
   readonly message: Uint8Array
 }
 
 interface WebAuthnAssertion {
-  /** The 33-byte compressed P-256 public key the role stores. */
   readonly publicKey: Uint8Array
-  /** The 64-byte `r‖s` signature with a low `s`. */
   readonly signature: Uint8Array
   readonly authenticatorData: Uint8Array
   readonly clientDataJSON: Uint8Array
@@ -214,7 +207,6 @@ function accountsPayload(accounts: readonly SwigAccountMeta[]): Uint8Array {
   )
 }
 
-/** Build what a Swig role's authority signs to authorize `request`. */
 function prepareSwigSign(request: SwigSignRequest): SwigSignPayload {
   const { accounts, compactInstructions } = compact(request)
   const signed = concat([
@@ -247,7 +239,6 @@ function swigInstruction(
   }
 }
 
-/** The Swig instruction a 65-byte secp256k1 signature of `payload.message` authorizes. */
 function assembleSecp256k1(
   payload: SwigSignPayload,
   signature: Uint8Array,
@@ -264,7 +255,6 @@ function assembleSecp256k1(
   ]
 }
 
-/** The precompile and Swig instructions a WebAuthn assertion authorizes. */
 function assembleSecp256r1(
   payload: SwigSignPayload,
   assertion: WebAuthnAssertion,

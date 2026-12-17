@@ -70,7 +70,6 @@ export type SwigOwnerSigner =
     }
   | {
       readonly kind: 'secp256r1'
-      /** The 33-byte compressed P-256 public key. */
       readonly publicKey: Hex
       readonly sign: (challenge: Hex) => Promise<PasskeyAssertion>
     }
@@ -272,7 +271,6 @@ export async function signSwigExecution(
     reader.getSlot('confirmed'),
     readRole(context, reader),
   ])
-  const sealedAt = context.clock.now()
   const counter = role.counter + 1
   const instructions = await authorize(
     context.signer,
@@ -286,17 +284,30 @@ export async function signSwigExecution(
       counter,
     }),
   )
+  const remaining =
+    slot + SIGNATURE_VALID_SLOTS - (await reader.getSlot('confirmed'))
+  const intentId = BigInt(
+    keccak256(concat(instructions.map(({ data }) => data))),
+  )
+  const expires = BigInt(
+    Math.floor(
+      (context.clock.now() + Number(remaining) * SLOT_MILLISECONDS) / 1000,
+    ),
+  )
+  if (remaining <= 0n) {
+    throw new ExecutionExpiredError({
+      chainId: chainId(prepared.chain),
+      intentId,
+      expires,
+    })
+  }
   return {
     chain: prepared.chain,
-    intentId: BigInt(keccak256(concat(instructions.map(({ data }) => data)))),
+    intentId,
     roleId: role.id,
     counter,
     slot,
-    expires: BigInt(
-      Math.floor(
-        (sealedAt + Number(SIGNATURE_VALID_SLOTS) * SLOT_MILLISECONDS) / 1000,
-      ),
-    ),
+    expires,
     instructions,
   }
 }
@@ -371,6 +382,23 @@ async function findExecution(
   }
 }
 
+async function mayHaveRun(
+  reader: SolanaRpcReader,
+  swig: SolanaAddress,
+  signed: SignedSwigExecution,
+): Promise<boolean> {
+  const account = await reader.getAccount(swig, 'confirmed')
+  if (account?.owner !== SWIG_PROGRAM_ADDRESS) return true
+  try {
+    const role = parseSwig(account.data).roles.find(
+      ({ id }) => id === signed.roleId,
+    )
+    return !role || role.counter >= signed.counter
+  } catch {
+    return true
+  }
+}
+
 async function pollExecution(
   context: SwigExecutionContext,
   signed: SignedSwigExecution,
@@ -380,24 +408,27 @@ async function pollExecution(
   const { clock } = context
   const deadline = clock.now() + timeout
   for (;;) {
-    const final =
-      (await reader.getSlot('finalized')) > signed.slot + SIGNATURE_VALID_SLOTS
-    const commitment = final ? 'finalized' : 'confirmed'
-    const account = await reader.getAccount(context.swig, commitment)
-    const role =
-      account?.owner === SWIG_PROGRAM_ADDRESS
-        ? parseSwig(account.data).roles.find(({ id }) => id === signed.roleId)
-        : undefined
-    if (role && role.counter >= signed.counter) {
+    if (
+      (await reader.getSlot('finalized')) >
+      signed.slot + SIGNATURE_VALID_SLOTS
+    ) {
       const found = await findExecution(
         reader,
         context.swig,
         signed,
-        commitment,
+        'finalized',
+      )
+      return found ? { status: 'executed', ...found } : { status: 'expired' }
+    }
+    if (await mayHaveRun(reader, context.swig, signed)) {
+      const found = await findExecution(
+        reader,
+        context.swig,
+        signed,
+        'confirmed',
       )
       if (found) return { status: 'executed', ...found }
     }
-    if (final) return { status: 'expired' }
     const remaining = deadline - clock.now()
     if (!(remaining > 0)) return { status: 'timeout' }
     await clock.sleep(Math.min(POLL_INTERVAL_MS, remaining))

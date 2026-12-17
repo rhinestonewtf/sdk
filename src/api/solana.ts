@@ -71,7 +71,6 @@ function isSolanaInput(input: unknown): boolean {
   )
 }
 
-/** Route each execution step to the VM its input or handle belongs to. */
 export function executionMethods(
   solana: SolanaAccountExecution | undefined,
   evm?: ExecutionMethods,

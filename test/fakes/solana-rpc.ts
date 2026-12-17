@@ -24,7 +24,6 @@ export interface FakeSolanaRpc {
   readonly transactions: FakeSolanaTransaction[]
   confirmed: bigint
   finalized: bigint
-  /** Make everything confirmed so far final. */
   finalize(): void
 }
 

@@ -21,10 +21,8 @@ than letting legacy credentials override or disappear beside current auth.
 The public account configuration is composite: EVM and Solana entries are
 independent managed or address-only branches. `api/accounts.ts` captures the
 configuration and exposes EVM workflows for a managed EVM entry and Swig
-execution for a managed Solana entry. `api/solana.ts` routes each execution
-step by its input or handle, so an account managing both VMs uses one
-`prepareExecution` → `signExecution` → `submitExecution` → `waitForExecution`
-flow. Address-only handles expose only `getAddress`.
+execution for a managed Solana entry. Address-only handles expose only
+`getAddress`.
 
 `config/solana.ts` resolves a receiver or a Swig offline. `config.solana.swig`
 holds the state account; `getAddress('solana')` returns its wallet. For an
@@ -94,25 +92,6 @@ conflicts.
 With `replace`, `submitExecution` waits under the same rule, for at most an
 hour, then calls `replace` once and submits its result: a new intent ID on the
 same chain for the same account. Everything else is surfaced unchanged.
-
-### Solana execution path
-
-A managed Solana account runs instructions through its Swig's `sign_v2`
-instruction. `accounts/solana/sign.ts` builds it natively, and its tests match
-`@swig-wallet/lib` byte for byte. Preparation reads the Swig and finds the role
-its owner signs for. Signing reads the confirmed slot and the role's counter and
-commits to both: the program accepts the signature for 60 slots and only with
-the counter one past the stored one. A secp256k1 owner signs the digest's hex
-text as an EIP-191 message; a passkey signs the digest as its WebAuthn
-challenge, verified by the secp256r1 precompile instruction placed first.
-Submission posts the instructions as an SVM leg whose `validUntil` carries the
-last valid slot.
-
-Waiting reads the role's counter through the cluster's public RPC. Once the
-counter reaches the signed one, it scans the Swig's transactions back to the
-signed slot for the exact `sign_v2` data. Expiry is final once a finalized slot
-passes the last valid slot with the counter unconsumed or consumed by another
-payload.
 
 ## External integrations
 

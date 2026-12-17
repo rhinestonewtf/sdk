@@ -38,11 +38,14 @@ import {
   solanaDevnet,
 } from '../solana'
 
-// source: swig-wallet program id and SPL Token program id.
 const SWIG_PROGRAM = 'swigypWHEksbC64pWKwah1WTeh9JXwx8H1rJHLdbQMB'
 const TOKEN_PROGRAM = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA'
 const COMPUTE_BUDGET = 'ComputeBudget111111111111111111111111111111'
 const CLOCK_SYSVAR = 'SysvarC1ock11111111111111111111111111111111'
+const PRECOMPILE_SIGNATURE_OFFSET = 16 + 33
+const PRECOMPILE_MESSAGE_OFFSET = PRECOMPILE_SIGNATURE_OFFSET + 64
+const SIGN_V2_HEADER_LENGTH = 8
+const SECP256R1_AUTHORITY_LENGTH = 17
 const OWNER_KEY = `0x${'a7'.repeat(32)}` as const
 const owner = privateKeyToAccount(OWNER_KEY)
 const source = solanaAddress('7vQDpvZtkebG86pDVWMfWqPt5d463gFFXW9VcLRQsLoq')
@@ -156,7 +159,6 @@ function wire(instruction: {
   }
 }
 
-/** The instructions `@swig-wallet/lib` builds for the same Swig, slot and inputs. */
 async function referenceInstructions(
   rpc: FakeSolanaRpc,
   swig: string,
@@ -269,19 +271,20 @@ describe('Solana execution through the account Swig', () => {
     const [verify, swigInstruction] = signed.instructions
     if (!verify || !swigInstruction) throw new Error('missing instructions')
 
-    // source: secp256r1 precompile layout, a 16-byte header then the 33-byte
-    // key, the 64-byte signature and the verified message.
     const precompile = base64.decode(verify.data)
-    const signature = precompile.subarray(49, 113)
-    const verified = precompile.subarray(113)
-    // source: sign_v2 layout, an 8-byte header and the compact instructions,
-    // then 17 bytes of slot, counter and sysvar index, then the WebAuthn data.
+    const signature = precompile.subarray(
+      PRECOMPILE_SIGNATURE_OFFSET,
+      PRECOMPILE_MESSAGE_OFFSET,
+    )
+    const verified = precompile.subarray(PRECOMPILE_MESSAGE_OFFSET)
     const data = base64.decode(swigInstruction.data)
     const compactLength = new DataView(data.buffer, data.byteOffset).getUint16(
       2,
       true,
     )
-    const webAuthn = data.subarray(8 + compactLength + 17)
+    const webAuthn = data.subarray(
+      SIGN_V2_HEADER_LENGTH + compactLength + SECP256R1_AUTHORITY_LENGTH,
+    )
     const authenticatorLength = new DataView(
       webAuthn.buffer,
       webAuthn.byteOffset,
@@ -341,6 +344,93 @@ describe('Solana execution through the account Swig', () => {
       chainId: 792703810,
       intentId: signed.intentId,
       expires: signed.expires,
+    })
+  })
+
+  test('expires counts only the window left once the owner signs, and a lapsed window is refused', async () => {
+    const lagging = (slots: bigint) => {
+      let rpc: FakeSolanaRpc | undefined
+      const account = {
+        ...owner,
+        async signMessage(parameters: Parameters<typeof owner.signMessage>[0]) {
+          if (rpc) rpc.confirmed += slots
+          return owner.signMessage(parameters)
+        },
+      }
+      return {
+        owner: { type: 'ecdsa', account } as const,
+        attach: (fake: FakeSolanaRpc) => {
+          rpc = fake
+        },
+      }
+    }
+    vi.spyOn(Date, 'now').mockReturnValue(1_700_000_000_000)
+
+    const slow = lagging(40n)
+    const context = await setup({ owner: slow.owner })
+    slow.attach(context.rpc)
+    const signed = await signedTransfer(context)
+    expect(signed.expires).toBe(1_700_000_008n)
+    await context.account.submitExecution(signed)
+    expect(context.orchestrator.requests.at(-1)?.body).toMatchObject({
+      leg: { validUntil: { unixSeconds: 1_700_000_008 } },
+    })
+
+    const lapsed = lagging(60n)
+    const refused = await setup({ owner: lapsed.owner })
+    lapsed.attach(refused.rpc)
+    const error = await signedTransfer(refused).catch((reason) => reason)
+    expect(isExecutionExpiredError(error)).toBe(true)
+    expect(error.context).toMatchObject({
+      chainId: 792703810,
+      expires: 1_700_000_000n,
+    })
+    expect(refused.orchestrator.requests).toHaveLength(0)
+  })
+
+  test.each([
+    ['closed', (rpc: FakeSolanaRpc, swig: string) => rpc.accounts.delete(swig)],
+    [
+      'unreadable',
+      (rpc: FakeSolanaRpc, swig: string) =>
+        rpc.accounts.set(swig, {
+          owner: SWIG_PROGRAM,
+          data: new Uint8Array(12),
+        }),
+    ],
+    [
+      'without the role',
+      (rpc: FakeSolanaRpc, swig: string) =>
+        rpc.accounts.set(swig, {
+          owner: SWIG_PROGRAM,
+          data: swigAccountData([]),
+        }),
+    ],
+  ])('finds a landed execution once its Swig is %s', async (_, change) => {
+    const context = await setup()
+    const signed = await signedTransfer(context)
+    const submitted = await context.account.submitExecution(signed)
+    const signature = land(context.rpc, context.swig, signed, 5)
+    change(context.rpc, context.swig)
+
+    await expect(context.account.waitForExecution(submitted)).resolves.toEqual({
+      signature,
+      slot: signed.slot + 3n,
+    })
+  })
+
+  test('a finalized window is always searched before expiry, whatever the Swig state says', async () => {
+    const context = await setup()
+    const signed = await signedTransfer(context)
+    const submitted = await context.account.submitExecution(signed)
+    const signature = land(context.rpc, context.swig, signed, 5)
+    consume(context.rpc, context.swig, 0)
+    context.rpc.confirmed = signed.slot + 61n
+    context.rpc.finalize()
+
+    await expect(context.account.waitForExecution(submitted)).resolves.toEqual({
+      signature,
+      slot: signed.slot + 3n,
     })
   })
 
@@ -516,14 +606,17 @@ describe('Solana execution through the account Swig', () => {
     })
     const [verify] = (await signedTransfer(context)).instructions
     const precompile = base64.decode(verify?.data ?? '')
-    const signature = precompile.subarray(49, 113)
+    const signature = precompile.subarray(
+      PRECOMPILE_SIGNATURE_OFFSET,
+      PRECOMPILE_MESSAGE_OFFSET,
+    )
     expect(BigInt(bytesToHex(signature.subarray(32)))).toBeLessThanOrEqual(
       order / 2n,
     )
     expect(
       p256.verify(
         signature,
-        sha256(precompile.subarray(113), 'bytes'),
+        sha256(precompile.subarray(PRECOMPILE_MESSAGE_OFFSET), 'bytes'),
         hexToBytes(passkey.compressedPublicKey),
       ),
     ).toBe(true)
