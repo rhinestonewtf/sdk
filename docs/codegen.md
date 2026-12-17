@@ -41,10 +41,10 @@ back to a legacy location. The generated group always uses the canonical
 
 `bun run test:reference` builds the SDK, extracts fresh TypeDoc, renders into an
 isolated `.scratch/reference-examples-*` directory, packs `src/`, and compiles
-every rendered TypeScript Usage block against the packed public package. It
-currently covers 73 pages and 78 blocks. The inventory comes from the manifest,
-so additions, missing Usage blocks, stale context registrations, malformed
-fences, non-public imports, casts, and suppressions fail closed.
+every rendered TypeScript Usage block against the packed public package. The
+inventory comes from the manifest, so additions, missing Usage blocks, stale
+context registrations, malformed fences, non-public imports, casts, and
+suppressions fail closed.
 
 The gate keeps overload Usage blocks separate and checks their inferred return
 types, including both signing and polling contracts. It also runs negative
