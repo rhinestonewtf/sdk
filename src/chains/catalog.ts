@@ -1,7 +1,5 @@
 import { type Chain, defineChain } from 'viem'
 import * as viemChains from 'viem/chains'
-import { formatCaip2 } from './caip2'
-import type { ChainReference } from './types'
 
 // Chain objects (rpc / nativeCurrency / formatters, needed for signing and
 // `createPublicClient`) come from viem — not from bundled chain config. The
@@ -25,22 +23,4 @@ export function getChainById(chainId: number): Chain {
     nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
     rpcUrls: { default: { http: [] } },
   })
-}
-
-export function getChainReference(chainId: number): ChainReference {
-  const caip2 = formatCaip2(chainId)
-  if (caip2.startsWith('eip155:')) {
-    return {
-      kind: 'evm',
-      id: chainId,
-      caip2: caip2 as `eip155:${number}`,
-    }
-  }
-  const separator = caip2.indexOf(':')
-  return {
-    kind: 'non-evm',
-    namespace: caip2.slice(0, separator),
-    reference: caip2.slice(separator + 1),
-    caip2: caip2 as `${string}:${string}`,
-  }
 }

@@ -12,7 +12,6 @@ export type ProviderInput = {
 
 interface SdkConstructionInputBase {
   provider?: ProviderInput
-  endpointUrl?: string
   useDevContracts?: boolean
   headers?: Record<string, string>
 }

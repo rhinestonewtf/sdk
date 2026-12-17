@@ -3,12 +3,11 @@ import { type Address, hexToBytes, toHex } from 'viem'
 import { describe, expect, test } from 'vitest'
 import { type SolanaAddress, solanaAddress } from '../../chains/non-evm'
 import {
-  asSwigNamespace,
   createProgramAddress,
   createSolanaSwigId,
   findProgramAddress,
+  locatePairedSwig,
   locateReservedSwig,
-  locateSwig,
   locateSwigById,
   locateSwigWallet,
   SWIG_PROGRAM_ADDRESS,
@@ -20,7 +19,7 @@ const textEncoder = new TextEncoder()
 describe('offline Swig address derivation', () => {
   test.each([
     {
-      namespace: 'dev-v1',
+      environment: 'development',
       id: '2d2272e0d48e718331c2150afd880b1ae7d182d3f014e04c3ef01b50c88c80ea',
       swig: '9fTE4gQnweN345EGzy6jnXNFW8VryvZ8QwLZqgBubmMs',
       swigBump: 255,
@@ -28,22 +27,18 @@ describe('offline Swig address derivation', () => {
       walletBump: 255,
     },
     {
-      namespace: 'local-v1',
-      id: 'd2d7d1f400a5e596e8a4e65b1ab1bea613b4188a1244ae135203562e70da498c',
-      swig: '9oAV7sm3p9SXEspYzXkA9MU2ZGZLgPwNNbgRv94BieJN',
-      swigBump: 250,
-      wallet: '2sZHynS4fMPrPMrforDXTKH8ukoipYgzdtPXPrpPJQvs',
+      environment: 'production',
+      id: '30fd50cb7855b2b52bdfabc9e8a0a836759601221a1786c12c05a6f7004fdf83',
+      swig: 'FyBHYpjLy285SdSq8wWZKRauQLsyWpwMXym5aiKBBRB9',
+      swigBump: 255,
+      wallet: '77XjxtFWGmYXGUBiWL4QkZqoEfoY65tFHUGhTW6aESdE',
       walletBump: 255,
     },
-  ])('matches the backend $namespace golden vector', (expected) => {
-    const location = locateSwig(
-      asSwigNamespace(expected.namespace),
-      EVM_ACCOUNT,
-    )
+  ] as const)('recognizes the existing $environment wallet', (expected) => {
+    const location = locatePairedSwig(expected.environment, EVM_ACCOUNT)
 
     expect(toHex(location.id).slice(2)).toBe(expected.id)
     expect(location).toMatchObject({
-      evmAccount: EVM_ACCOUNT,
       swig: expected.swig,
       swigBump: expected.swigBump,
       wallet: expected.wallet,
@@ -59,40 +54,17 @@ describe('offline Swig address derivation', () => {
 
   test('normalizes EVM address case before hashing', () => {
     const checksummed = '0x29B406A587dd2A8bA87b9431262eE4fe732f5f0B' as Address
-    expect(locateSwig(asSwigNamespace('dev-v1'), checksummed)).toEqual(
-      locateSwig(asSwigNamespace('dev-v1'), EVM_ACCOUNT),
+    expect(locatePairedSwig('development', checksummed)).toEqual(
+      locatePairedSwig('development', EVM_ACCOUNT),
     )
-  })
-
-  test('separates namespaces and EVM identities', () => {
-    const dev = locateSwig(asSwigNamespace('dev-v1'), EVM_ACCOUNT)
-    const local = locateSwig(asSwigNamespace('local-v1'), EVM_ACCOUNT)
-    const other = locateSwig(
-      asSwigNamespace('dev-v1'),
-      '0x0000000000000000000000000000000000000001',
-    )
-
-    expect(dev.swig).not.toBe(local.swig)
-    expect(dev.wallet).not.toBe(local.wallet)
-    expect(dev.swig).not.toBe(other.swig)
-    expect(dev.wallet).not.toBe(other.wallet)
-  })
-
-  test.each(['', 'DEV-V1', 'dev v1', 'a'.repeat(33)])(
-    'rejects invalid namespace %j',
-    (namespace) => {
-      expect(() => asSwigNamespace(namespace)).toThrow(TypeError)
-    },
-  )
-
-  test('rejects malformed EVM identities before derivation', () => {
-    expect(() =>
-      locateSwig(asSwigNamespace('dev-v1'), '0x1234' as Address),
-    ).toThrow('Invalid EVM account address')
   })
 
   test('searches bumps downward until the hash is off curve', () => {
-    const location = locateSwig(asSwigNamespace('local-v1'), EVM_ACCOUNT)
+    const location = locateSwigById(
+      hexToBytes(
+        '0xd2d7d1f400a5e596e8a4e65b1ab1bea613b4188a1244ae135203562e70da498c',
+      ),
+    )
     const seeds = [textEncoder.encode('swig'), location.id]
 
     expect(location.swigBump).toBe(250)
@@ -163,17 +135,6 @@ describe('Swig id derivation', () => {
     })
   })
 
-  test('derives the EVM-derived Swig from its id', () => {
-    const derived = locateSwig(asSwigNamespace('dev-v1'), EVM_ACCOUNT)
-    expect(locateSwigById(derived.id)).toEqual({
-      id: derived.id,
-      swig: derived.swig,
-      swigBump: derived.swigBump,
-      wallet: derived.wallet,
-      walletBump: derived.walletBump,
-    })
-  })
-
   test.each([0, 31, 33])('rejects a %i-byte id', (length) => {
     expect(() => locateSwigById(new Uint8Array(length))).toThrow(
       'expected 32 bytes',
@@ -203,8 +164,6 @@ describe('Swig reservation derivation', () => {
         '0x0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798',
       uncompressed:
         '0x0479be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8',
-      reservation:
-        '0x010d0ce942e1e7c506e218df0d7df1c52fafdc3529e48d674d1db24c75b54cccbe000000000000000000000000000000000000000000000000000000000000000003000279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798',
       swig: '7vQDpvZtkebG86pDVWMfWqPt5d463gFFXW9VcLRQsLoq',
       swigBump: 255,
       wallet: '4vzcpxuuBUovaEWG9ADk5zMhYAtYPfuMFj3f4G3SjMYs',
@@ -216,8 +175,6 @@ describe('Swig reservation derivation', () => {
         '0x036b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296',
       uncompressed:
         '0x046b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c2964fe342e2fe1a7f9b8ee7eb4a7c0f9e162bce33576b315ececbb6406837bf51f5',
-      reservation:
-        '0x010d0ce942e1e7c506e218df0d7df1c52fafdc3529e48d674d1db24c75b54cccbe00000000000000000000000000000000000000000000000000000000000000000500036b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296',
       swig: 'F5DJQ8TKFBvmjQ8wkH4H4DxRrYJgcGDhTLTWCbZApJyx',
       swigBump: 255,
       wallet: '2E4ar4rbgHH5QyqMEEJvMWHp2Qp1emH9xuvFgN8gk753',
@@ -229,7 +186,6 @@ describe('Swig reservation derivation', () => {
     'matches the Swig program vector for a $kind owner',
     (vector) => {
       const expected = {
-        reservation: vector.reservation,
         swig: vector.swig,
         swigBump: vector.swigBump,
         wallet: vector.wallet,

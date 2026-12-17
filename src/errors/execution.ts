@@ -34,17 +34,6 @@ class ExecutionError extends Error {
   }
 }
 
-/** Thrown when persisted Solana lifecycle data is incomplete or inconsistent. */
-class InvalidSolanaTransactionArtifactError extends ExecutionError {
-  constructor(message: string, context?: Readonly<Record<string, unknown>>) {
-    super({
-      message: `Invalid Solana transaction artifact: ${message}`,
-      context,
-      errorType: 'InvalidSolanaTransactionArtifact',
-    })
-  }
-}
-
 /** A sponsored execution call tried to send native value. */
 class CallValueNotSupportedError extends ExecutionError {
   constructor(params: { chainId: number; callIndex: number; value: bigint }) {
@@ -129,15 +118,7 @@ function isExecutionError(error: Error): error is ExecutionError {
   return error instanceof ExecutionError
 }
 
-function isInvalidSolanaTransactionArtifactError(
-  error: unknown,
-): error is InvalidSolanaTransactionArtifactError {
-  return error instanceof InvalidSolanaTransactionArtifactError
-}
-
 export {
-  InvalidSolanaTransactionArtifactError,
-  isInvalidSolanaTransactionArtifactError,
   isExecutionError,
   CallValueNotSupportedError,
   ExecutionError,

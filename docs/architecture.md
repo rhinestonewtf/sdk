@@ -19,13 +19,14 @@ than letting legacy credentials override or disappear beside current auth.
 ## Cross-VM account boundary
 
 The public account configuration is composite: EVM and Solana entries are
-independent managed or address-only branches. `api/accounts.ts` validates and
-shallow-freezes that outer boundary, then passes only a managed EVM branch into
-the existing resolution and adapter stack. Receiver-only handles bypass account
-resolution and expose only native address access. A managed Solana account
-without managed EVM capabilities bypasses it too: `createSolanaAccountFacade`
-returns a `SolanaStandaloneAccount` for address access. An address-only EVM
-receiver may accompany that facade.
+independent managed or address-only branches. `api/accounts.ts` captures the
+configuration and exposes EVM workflows only for a managed EVM entry. Other
+handles share the same address-only implementation.
+
+`config/solana.ts` resolves a receiver or a Swig offline. `config.solana.swig`
+holds the state account; `getAddress('solana')` returns its wallet. For an
+explicit Swig, reject known owner-derived and EVM-paired wallets in the state
+account field. This prevents deriving an inaccessible wallet from a wallet.
 
 ## Smart Sessions
 

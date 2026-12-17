@@ -43,6 +43,8 @@ const registryFreeMfaConfig = {
 
 new RhinestoneSDK({
   auth: { mode: 'apiKey' as const, apiKey: 'legacy-api-key' },
+  // @ts-expect-error v1 endpoint selection is no longer part of SDK configuration
+  endpointUrl: 'https://orchestrator.example',
 })
 new RhinestoneSDK({
   auth: { mode: 'apiKey', apiKey: 'api-key' },

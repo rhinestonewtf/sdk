@@ -8,7 +8,7 @@ addresses and factory data do not change with these session compiler defaults.
 | Removed | Replacement |
 | --- | --- |
 | `new RhinestoneSDK({ apiKey })` | `new RhinestoneSDK({ auth: { mode: 'apiKey', apiKey } })` |
-| `SolanaPasskeyPermission` | `SolanaAuthorityPermission` from `@rhinestone/sdk/solana` |
+| `SolanaPasskeyPermission`, `SolanaAuthorityPermission` | Swig authority changes have no replacement in this build. |
 | `SessionDefinition.claimPolicies` | Standard settlement routes use `crossChainPermits`; arbitrary custom spenders have no replacement definition input |
 
 Delete removed keys entirely. Setting them to `undefined` or an empty value

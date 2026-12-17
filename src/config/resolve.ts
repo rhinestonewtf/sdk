@@ -195,7 +195,6 @@ export function resolveSdkConfig(
   return {
     profile: defaults.id,
     defaults: {
-      orchestratorUrl: defaults.orchestratorUrl,
       environment: defaults.environment,
       provider: defaults.provider,
       account: { ...defaults.account },
@@ -203,7 +202,6 @@ export function resolveSdkConfig(
     environment:
       input.useDevContracts === true ? 'development' : defaults.environment,
     auth: resolveAuth(input),
-    orchestratorUrl: input.endpointUrl ?? defaults.orchestratorUrl,
     provider: resolveProvider(input.provider),
     headers: input.headers ?? emptyHeaders,
   }
@@ -258,7 +256,6 @@ function materializeSdkInvocationConfig<AuthProvider>(
       compatibility.useDevContracts === true
         ? 'development'
         : sdk.defaults.environment,
-    orchestratorUrl: compatibility.endpointUrl ?? sdk.defaults.orchestratorUrl,
     provider: resolveProvider(compatibility.provider),
     headers: compatibility.headers ?? emptyHeaders,
   }

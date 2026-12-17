@@ -1,10 +1,10 @@
 import { type CallInput, RhinestoneSDK } from '@rhinestone/sdk'
 import {
-  InvalidSolanaTransactionArtifactError,
+  InvalidAccountConfigError,
+  isAccountCapabilityError,
   isIntentIdConflictError,
   isIntentRejectedError,
   isIntentSubmissionFailedError,
-  isInvalidSolanaTransactionArtifactError,
   isRetryable,
 } from '@rhinestone/sdk/errors'
 import type { EvmAccountConfig } from '@rhinestone/sdk/evm'
@@ -47,10 +47,6 @@ const evm = {
   owners: { type: 'ecdsa', accounts: [owner] },
 } satisfies EvmAccountConfig
 const solana = solanaAddress('11111111111111111111111111111111')
-// Existing dev-v1 Swig state account for `owner`; its wallet PDA is derived.
-const managedSolanaSwig = solanaAddress(
-  '2ej2RiZCart1JjMrjWxNmwMXDrHUZZ6HtwDHJ4CuC8aD',
-)
 const sdk = new RhinestoneSDK({
   auth: { mode: 'apiKey' as const, apiKey: 'contract' },
 })
@@ -84,9 +80,9 @@ async function useManagedSolanaApi() {
     evm,
     solana: {
       owner: { type: 'ecdsa', account: owner },
-      swig: managedSolanaSwig,
     },
   })
+  solanaAddress(account.config.solana.swig)
   account.getAddress('solana')
   const independent = createSolanaSwigId()
   const standalone = await devSdk.createAccount({
@@ -98,10 +94,9 @@ async function useManagedSolanaApi() {
   standalone.getAddress('solana')
 }
 
-const invalidArtifact = new InvalidSolanaTransactionArtifactError('fixture')
 declare const failure: unknown
 const recognizedErrors: boolean[] = [
-  isInvalidSolanaTransactionArtifactError(invalidArtifact),
+  isAccountCapabilityError(new InvalidAccountConfigError('fixture')),
   isIntentIdConflictError(failure),
   isIntentSubmissionFailedError(failure),
   isRetryable(failure),

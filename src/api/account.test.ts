@@ -3,14 +3,13 @@ import { privateKeyToAccount, publicKeyToAddress } from 'viem/accounts'
 import { mainnet } from 'viem/chains'
 import { describe, expect, test, vi } from 'vitest'
 import { signingPasskey } from '../../test/utils/passkeys'
-import { asSwigNamespace, locateSwig } from '../accounts/solana/address'
+import { locatePairedSwig } from '../accounts/solana/address'
 import { solanaAddress } from '../chains/non-evm'
 import type { LegacyAccountConfig } from '../config/legacy'
 import { resolveSdkConfig } from '../config/resolve'
 import {
   AccountVmNotConfiguredError,
   InvalidAccountConfigError,
-  ManagedSolanaAccountNotSupportedError,
 } from '../errors/capability'
 import type { EvmAccountConfig } from '../evm/index'
 import { RhinestoneSDK } from '../index'
@@ -18,8 +17,6 @@ import type { Erc1271Signer } from '../signing/erc1271'
 import { createAccountFacade } from './account'
 import type { CoreComposition } from './compose-types'
 
-const DEV_ORCHESTRATOR_URL = 'https://dev.v1.orchestrator.rhinestone.dev'
-const PROD_ORCHESTRATOR_URL = 'https://v1.orchestrator.rhinestone.dev'
 const owner = privateKeyToAccount(`0x${'02'.repeat(32)}`)
 const guardian = privateKeyToAccount(`0x${'03'.repeat(32)}`)
 // Private key 1, whose public key is the secp256k1 generator.
@@ -34,19 +31,15 @@ const OFF_CURVE_K1 = `0x04${'11'.repeat(64)}` as const
 // the Swig program's own vectors: each generator as the owner, account index 0.
 const SWIG_RESERVATIONS = {
   k1: {
-    reservation:
-      '0x010d0ce942e1e7c506e218df0d7df1c52fafdc3529e48d674d1db24c75b54cccbe000000000000000000000000000000000000000000000000000000000000000003000279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798',
     swig: '7vQDpvZtkebG86pDVWMfWqPt5d463gFFXW9VcLRQsLoq',
     wallet: '4vzcpxuuBUovaEWG9ADk5zMhYAtYPfuMFj3f4G3SjMYs',
   },
   r1: {
-    reservation:
-      '0x010d0ce942e1e7c506e218df0d7df1c52fafdc3529e48d674d1db24c75b54cccbe00000000000000000000000000000000000000000000000000000000000000000500036b17d1f2e12c4247f8bce6e563a440f277037d812deb33a0f4a13945d898c296',
     swig: 'F5DJQ8TKFBvmjQ8wkH4H4DxRrYJgcGDhTLTWCbZApJyx',
     wallet: '2E4ar4rbgHH5QyqMEEJvMWHp2Qp1emH9xuvFgN8gk753',
   },
 } as const
-const managedSwigLocation = locateSwig(asSwigNamespace('dev-v1'), owner.address)
+const managedSwigLocation = locatePairedSwig('development', owner.address)
 const managedSwig = managedSwigLocation.swig
 describe('account instance surface', () => {
   test('exposes prepareExecution and no sendTransaction convenience method', async () => {
@@ -74,7 +67,6 @@ describe('managed Solana account construction', () => {
     try {
       const sdk = new RhinestoneSDK({
         auth: { mode: 'apiKey' as const, apiKey: 'offline' },
-        endpointUrl: DEV_ORCHESTRATOR_URL,
         useDevContracts: true,
       })
       const config = {
@@ -99,7 +91,6 @@ describe('managed Solana account construction', () => {
   test('accepts a passkey owner on the same Swig and refuses malformed ones', async () => {
     const sdk = new RhinestoneSDK({
       auth: { mode: 'apiKey' as const, apiKey: 'offline' },
-      endpointUrl: DEV_ORCHESTRATOR_URL,
       useDevContracts: true,
     })
     const evm = { owners: { type: 'ecdsa' as const, accounts: [owner] } }
@@ -137,64 +128,7 @@ describe('managed Solana account construction', () => {
     ]) {
       await expect(
         sdk.createAccount({ evm, solana: { owner: candidate } } as never),
-      ).rejects.toThrow(ManagedSolanaAccountNotSupportedError)
-    }
-  })
-
-  test.each([
-    ['development on the dev endpoint', DEV_ORCHESTRATOR_URL, true],
-    ['development on the dev endpoint/', `${DEV_ORCHESTRATOR_URL}/`, true],
-    ['production on the default endpoint', undefined, false],
-    ['production on the prod endpoint/', `${PROD_ORCHESTRATOR_URL}/`, false],
-  ])('accepts %s', async (_name, endpointUrl, useDevContracts) => {
-    const account = await new RhinestoneSDK({
-      auth: { mode: 'apiKey' as const, apiKey: 'offline' },
-      ...(endpointUrl ? { endpointUrl } : {}),
-      useDevContracts,
-    }).createAccount({
-      evm: { owners: { type: 'ecdsa', accounts: [owner] } },
-      solana: {
-        owner: { type: 'ecdsa', account: owner },
-        swig: managedSwig,
-      },
-    })
-    expect(account.getAddress('solana')).toBe(managedSwigLocation.wallet)
-  })
-
-  test.each([
-    ['development on the prod endpoint', PROD_ORCHESTRATOR_URL, true],
-    ['development on the default endpoint', undefined, true],
-    ['production on the dev endpoint', DEV_ORCHESTRATOR_URL, false],
-    ['development on a custom endpoint', 'https://orchestrator.example', true],
-    ['production on a custom endpoint', 'https://orchestrator.example', false],
-  ])('refuses %s', async (_name, endpointUrl, useDevContracts) => {
-    const sdk = new RhinestoneSDK({
-      auth: { mode: 'apiKey' as const, apiKey: 'offline' },
-      ...(endpointUrl ? { endpointUrl } : {}),
-      useDevContracts,
-    })
-    for (const config of [
-      {
-        evm: { owners: { type: 'ecdsa' as const, accounts: [owner] } },
-        solana: {
-          owner: { type: 'ecdsa' as const, account: owner },
-          swig: managedSwig,
-        },
-      },
-      {
-        solana: {
-          owner: { type: 'ecdsa' as const, account: owner },
-          swig: managedSwig,
-        },
-      },
-    ]) {
-      const refusal = sdk.createAccount(config)
-      await expect(refusal).rejects.toBeInstanceOf(
-        ManagedSolanaAccountNotSupportedError,
-      )
-      await expect(refusal).rejects.toThrow(
-        /v1\.orchestrator\.rhinestone\.dev.*dev\.v1\.orchestrator\.rhinestone\.dev/,
-      )
+      ).rejects.toThrow(InvalidAccountConfigError)
     }
   })
 
@@ -214,7 +148,6 @@ describe('managed Solana account construction', () => {
     const devSdk = () =>
       new RhinestoneSDK({
         auth: { mode: 'apiKey' as const, apiKey: 'offline' },
-        endpointUrl: DEV_ORCHESTRATOR_URL,
         useDevContracts: true,
       })
 
@@ -259,7 +192,7 @@ describe('managed Solana account construction', () => {
       [
         'an ECDSA owner exposing no public key',
         { type: 'ecdsa', account: { address: owner.address } },
-        /carries no uncompressed/,
+        /uncompressed `publicKey`/,
       ],
       [
         'an ECDSA owner whose public key is no point on secp256k1',
@@ -270,7 +203,7 @@ describe('managed Solana account construction', () => {
             publicKey: OFF_CURVE_K1,
           },
         },
-        /not a point on its curve/,
+        /not a point on secp256k1/,
       ],
       [
         "an ECDSA owner carrying another key's public key",
@@ -314,13 +247,12 @@ describe('managed Solana account construction', () => {
 
   describe('standing alone on the Swig it names', () => {
     // Any existing Swig state account will do; its wallet PDA is derived.
-    const location = locateSwig(asSwigNamespace('dev-v1'), guardian.address)
+    const location = locatePairedSwig('development', guardian.address)
     const swig = location.swig
     const ecdsaOwner = { type: 'ecdsa' as const, account: owner }
     const devSdk = () =>
       new RhinestoneSDK({
         auth: { mode: 'apiKey' as const, apiKey: 'offline' },
-        endpointUrl: DEV_ORCHESTRATOR_URL,
         useDevContracts: true,
       })
     const prodSdk = () =>
@@ -405,10 +337,7 @@ describe('managed Solana account construction', () => {
     test('refuses the wallet of the Swig the managed EVM account pairs with', async () => {
       const evm = { owners: { type: 'ecdsa' as const, accounts: [owner] } }
       const managed = await devSdk().createAccount({ evm })
-      const paired = locateSwig(
-        asSwigNamespace('dev-v1'),
-        managed.getAddress('evm'),
-      )
+      const paired = locatePairedSwig('development', managed.getAddress('evm'))
       const refusal = devSdk().createAccount({
         evm,
         solana: { owner: ecdsaOwner, swig: paired.wallet },
@@ -420,20 +349,17 @@ describe('managed Solana account construction', () => {
     })
 
     test.each([
-      ['development', 'production', 'prod-v1'],
-      ['production', 'development', 'dev-v1'],
+      ['development', 'production'],
+      ['production', 'development'],
     ] as const)(
       'refuses, in %s, the wallet of the Swig the managed smart account pairs with in %s',
-      async (createdIn, pairedIn, namespace) => {
+      async (createdIn, pairedIn) => {
         const sdks = { development: devSdk, production: prodSdk }
         const evm = { owners: { type: 'ecdsa' as const, accounts: [owner] } }
         const here = await sdks[createdIn]().createAccount({ evm })
         const there = await sdks[pairedIn]().createAccount({ evm })
         expect(there.getAddress('evm')).not.toBe(here.getAddress('evm'))
-        const paired = locateSwig(
-          asSwigNamespace(namespace),
-          there.getAddress('evm'),
-        )
+        const paired = locatePairedSwig(pairedIn, there.getAddress('evm'))
         const refusal = sdks[createdIn]().createAccount({
           evm,
           solana: { owner: ecdsaOwner, swig: paired.wallet },
@@ -446,7 +372,7 @@ describe('managed Solana account construction', () => {
     )
 
     test('refuses the production wallet of the Swig an EOA account pairs with', async () => {
-      const paired = locateSwig(asSwigNamespace('prod-v1'), guardian.address)
+      const paired = locatePairedSwig('production', guardian.address)
       const refusal = devSdk().createAccount({
         evm: { account: { type: 'eoa' }, eoa: guardian },
         solana: { owner: ecdsaOwner, swig: paired.wallet },
@@ -457,13 +383,10 @@ describe('managed Solana account construction', () => {
       )
     })
 
-    test.each([
-      ['development', 'dev-v1'],
-      ['production', 'prod-v1'],
-    ])(
+    test.each(['development', 'production'] as const)(
       'accepts the paired Swig state account but rejects its wallet in %s',
-      async (environment, namespace) => {
-        const paired = locateSwig(asSwigNamespace(namespace), guardian.address)
+      async (environment) => {
+        const paired = locatePairedSwig(environment, guardian.address)
         const create = (swig: typeof paired.swig) =>
           devSdk().createAccount({
             evm: { address: guardian.address },
@@ -479,13 +402,10 @@ describe('managed Solana account construction', () => {
       },
     )
 
-    test.each([
-      ['development', 'dev-v1'],
-      ['production', 'prod-v1'],
-    ])(
+    test.each(['development', 'production'] as const)(
       "refuses the wallet of the Swig the owner's address pairs with in %s",
-      async (environment, namespace) => {
-        const paired = locateSwig(asSwigNamespace(namespace), owner.address)
+      async (environment) => {
+        const paired = locatePairedSwig(environment, owner.address)
         const refusal = devSdk().createAccount({
           solana: { owner: ecdsaOwner, swig: paired.wallet },
         })
@@ -497,7 +417,7 @@ describe('managed Solana account construction', () => {
     )
 
     test("refuses the wallet of the Swig the owner's address pairs with beside a managed EVM account", async () => {
-      const paired = locateSwig(asSwigNamespace('dev-v1'), owner.address)
+      const paired = locatePairedSwig('development', owner.address)
       const refusal = devSdk().createAccount({
         evm: { owners: { type: 'ecdsa', accounts: [owner] } },
         solana: { owner: ecdsaOwner, swig: paired.wallet },
@@ -509,7 +429,7 @@ describe('managed Solana account construction', () => {
     })
 
     test('refuses the wallet of the Swig an EVM receiver pairs with for a passkey owner', async () => {
-      const paired = locateSwig(asSwigNamespace('dev-v1'), guardian.address)
+      const paired = locatePairedSwig('development', guardian.address)
       const refusal = devSdk().createAccount({
         evm: { address: guardian.address },
         solana: {

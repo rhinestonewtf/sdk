@@ -201,6 +201,17 @@ describe('packed package contract', () => {
     })
   })
 
+  it('keeps offline Swig identity without v1 lifecycle errors', () => {
+    const { './solana': solana, './errors': errors } =
+      currentApiReport.entrypoints
+    expect(solana.createSolanaSwigId.hasValue).toBe(true)
+    expect(solana.SolanaOwner.hasType).toBe(true)
+    expect(errors.InvalidAccountConfigError.hasValue).toBe(true)
+    expect(errors).not.toHaveProperty('ManagedSolanaAccountNotSupportedError')
+    expect(errors).not.toHaveProperty('InvalidSolanaTransactionArtifactError')
+    expect(errors).not.toHaveProperty('isInvalidSolanaTransactionArtifactError')
+  })
+
   it('preserves manifest entry points and package metadata', () => {
     const baseManifest = readJson<PackageManifest>(
       join(basePackageDirectory, 'package.json'),
