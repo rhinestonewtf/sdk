@@ -185,7 +185,6 @@ export interface SettlementScopeOptions {
   readonly environment: 'production' | 'development'
   readonly account: Address | undefined
   readonly oneTimeUse: boolean
-  /** Trusted settlement addresses for IntentExecutor layers. */
   readonly settlement?: SettlementCatalog
   /** Dry run only: receives each independent refusal instead of throwing it. */
   readonly collect?: Refuse

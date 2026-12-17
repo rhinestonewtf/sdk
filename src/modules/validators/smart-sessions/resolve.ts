@@ -212,10 +212,7 @@ function usesEns(definition: SessionDefinition['owners']): boolean {
 
 export interface ResolveSessionOptions {
   readonly environment?: 'production' | 'development'
-  // The chain's wrapped-native token address. Provide it to permit the
-  // native-wrap `deposit()` action; omit for a fully offline, pure build.
   readonly wrappedNativeToken?: Address
-  // Required for IntentExecutor layers other than SAME_CHAIN_IE and for stable floors.
   readonly settlement?: SettlementCatalog
 }
 
@@ -590,9 +587,6 @@ function resolveSession(
             servedFees(options.settlement, chainId, [...permit2Tokens.keys()]),
         )
       : undefined
-  // The orchestrator wraps native funding of a wrapped native `from` leg. The
-  // address comes from the caller, so the wrap is granted only within that
-  // leg's cap.
   const wrapped = options.wrappedNativeToken
   const wrapCap =
     restricted && wrapped
@@ -801,9 +795,6 @@ function resolveSession(
     permit2Window,
   )
   const injectedActions: SessionAction[] = [
-    // Native-wrap `deposit()` is only permitted when the caller supplies the
-    // chain's wrapped-native token. Dropped for a restricted session so it
-    // can't add an unrequested sudo action beyond the caller's permissions.
     ...(options.wrappedNativeToken && !restricted
       ? [
           withTimeFrame<ScopedAction>(

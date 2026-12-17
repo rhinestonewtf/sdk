@@ -1455,10 +1455,7 @@ interface RhinestoneSDKConfigBase {
    * Defaults to Hyperliquid mainnet over the global `fetch`.
    */
   hyperliquid?: HyperliquidConfig
-  /**
-   * @internal
-   * Legacy managed Solana environment check. Does not override the v2 endpoint.
-   */
+  /** @internal */
   endpointUrl?: string
   /**
    * Use development contracts and the development orchestrator. Required

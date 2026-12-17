@@ -231,7 +231,6 @@ function isCodedRefusal(error: unknown): boolean {
   return typeof code === 'string' && Object.hasOwn(SESSION_REFUSAL_CODES, code)
 }
 
-/** `run`'s result and every refusal it meets; no result once one is met. */
 export function collectRefusals<T>(run: (collect: Refuse) => T): {
   readonly refusals: SessionRefusal[]
   readonly result?: T

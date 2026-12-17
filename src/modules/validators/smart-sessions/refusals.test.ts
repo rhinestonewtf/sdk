@@ -234,7 +234,6 @@ describe('collectSessionRefusals', () => {
           'crossChainPermits: an IntentExecutor-layer permit cannot enable `signing`',
       },
     ])
-    // Each is what toSession throws once the ones before it are fixed.
     const fixes: SessionDefinition[] = [
       definition,
       session([cctp({ settlementLayers: ['CCTP', 'OFT'] })], {
@@ -419,7 +418,6 @@ describe('collectSessionRefusals', () => {
     ])
   })
 
-  // One bad permit per row: the dry run's first refusal is toSession's error.
   const cases: [string, SessionDefinition, ResolveSessionOptions?][] = [
     ['MIXED_PERMIT_KINDS', session([cctp(), permit2()])],
     ['MULTIPLE_INTENT_EXECUTOR_PERMITS', session([cctp(), cctp()])],

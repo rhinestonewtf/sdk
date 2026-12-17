@@ -1,7 +1,6 @@
 /// <reference types="vite/client" />
 import { describe, expect, test } from 'vitest'
 
-// Adding a chain must not require publishing a new SDK.
 const sources: Record<string, string> = {
   ...import.meta.glob('./**/*.ts', {
     query: '?raw',
