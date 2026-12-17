@@ -24,6 +24,7 @@ import { getChainById } from '../chains/catalog'
 import type { SolanaAddress } from '../chains/non-evm'
 import type {
   CallInput,
+  CallResolveContext,
   EvmAccountConfig,
   RhinestoneAccountConfig,
   Session,
@@ -158,11 +159,18 @@ export interface ManagedEvmAccount<
    * Prepare sponsored same-chain calls for local signing without requesting a quote.
    *
    * Install IntentExecutor on the deployed or delegated Nexus account first.
+   * Mix direct calls with action builders. Preparation resolves each action
+   * once, in order, and requires at least one resulting call.
    * @param input Ordered calls with zero native value and an optional sudo session grant.
    * @returns The operation digest, nonce and signed expiry, when supported.
    * @example
    * ```ts
-   * const prepared = await account.prepareExecution({ chain: base, calls: [{ to: token, data }] })
+   * import * as passkeys from '@rhinestone/sdk/actions/passkeys'
+   *
+   * const prepared = await account.prepareExecution({
+   *   chain: base,
+   *   calls: [{ to: token, data }, passkeys.enable(credential)],
+   * })
    * ```
    * @see {@link signExecution}
    */
@@ -463,7 +471,14 @@ export function createAccountFacade<C extends RhinestoneAccountConfig>(
   const workflowsFor = (
     ctx: AccountInvocationContext<LegacyAccountConfig<unknown>>,
   ) => composition.createAccount(ctx).workflows
+  const getEvmAddress = (ctx = context('get-address')) =>
+    workflowsFor(ctx).getAddress(ctx, referenceChain())
   const execution = createAccountExecution({
+    callContext: (chain) => ({
+      config: compatibilityConfig as CallResolveContext['config'],
+      chain,
+      accountAddress: getEvmAddress(),
+    }),
     prepare: (input) => {
       const ctx = context('prepare-execution')
       return workflowsFor(ctx).prepareExecution(ctx, input)
@@ -489,7 +504,7 @@ export function createAccountFacade<C extends RhinestoneAccountConfig>(
       return undefined
     }
     const ctx = context('get-address')
-    const identity = workflowsFor(ctx).getAddress(ctx, referenceChain())
+    const identity = getEvmAddress(ctx)
     // A smart account's address differs per environment. Only a named `swig`
     // can be the wallet of the Swig that address pairs with in the other one.
     const otherCtx = swigNamed
@@ -675,8 +690,7 @@ export function createAccountFacade<C extends RhinestoneAccountConfig>(
       if (vm !== 'evm' || !publicConfig.evm) {
         throw new AccountVmNotConfiguredError(String(vm))
       }
-      const ctx = context('get-address')
-      return workflowsFor(ctx).getAddress(ctx, referenceChain())
+      return getEvmAddress()
     }) as ManagedEvmAccount<C>['getAddress'],
     getSessionDetails(sessions, options) {
       const ctx = context('get-session-details')

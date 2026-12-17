@@ -35,7 +35,9 @@ import {
 } from '../../test/fakes/orchestrator-v2'
 import { createFakeRpc, type FakeRpc } from '../../test/fakes/rpc'
 import { signingPasskey } from '../../test/utils/passkeys'
+import type { CallResolveContext } from '../config/account'
 import {
+  DefaultValidatorAlreadyInitializedError,
   ExecutionExpiredError,
   IntentIdConflictError,
   InternalServerError,
@@ -333,6 +335,33 @@ test('an expired handle cannot prompt its owner for a signature', async () => {
   expect(sign).not.toHaveBeenCalled()
 })
 
+test('rejects empty or nonzero action results before preparation reads', async () => {
+  const { account, rpc } = await setup()
+  const empty = { resolve: async () => [] }
+  await expect(
+    account.prepareExecution({ chain: base, calls: [empty, empty] }),
+  ).rejects.toThrow('at least one call')
+  const invalid = { resolve: async () => [{ to: owner.address, value: 1n }] }
+  await expect(
+    account.prepareExecution({ chain: base, calls: [empty, invalid] }),
+  ).rejects.toMatchObject({ context: { callIndex: 0, value: 1n } })
+  expect(rpc.requests).toHaveLength(0)
+})
+
+test('preserves action errors and stops resolving the batch', async () => {
+  const { account, rpc } = await setup()
+  const error = new DefaultValidatorAlreadyInitializedError()
+  const resolve = vi.fn(async () => input.calls[0])
+  await expect(
+    account.prepareExecution({
+      chain: base,
+      calls: [{ resolve: async () => Promise.reject(error) }, { resolve }],
+    }),
+  ).rejects.toBe(error)
+  expect(resolve).not.toHaveBeenCalled()
+  expect(rpc.requests).toHaveLength(0)
+})
+
 test('refuses an empty batch, plain EOA and undeployed Nexus', async () => {
   const { sdk, account, responses } = await setup()
   expectTypeOf<readonly []>().not.toMatchTypeOf<ExecutionInput['calls']>()
@@ -525,6 +554,49 @@ describe('submission and onchain tracking', () => {
       )
     return { sdk, account, chain, rpc, orchestrator, responses, sign }
   }
+
+  test('resolves actions once in order and normalizes them alongside direct calls', async () => {
+    const { account, rpc } = await tracked()
+    const chain = { ...baseSepolia, name: 'Custom chain' }
+    const direct = { to: owner.address }
+    const first = vi.fn(async (_context: CallResolveContext) => [
+      input.calls[0],
+      direct,
+    ])
+    const last = vi.fn(async (_context: CallResolveContext) => ({
+      to: sessionOwner.address,
+    }))
+    const prepared = await account.prepareExecution({
+      chain,
+      calls: [direct, { resolve: first }, input.calls[0], { resolve: last }],
+    })
+    expect(first).toHaveBeenCalledBefore(last)
+    const context = first.mock.calls[0]?.[0]
+    expect(context?.chain).toBe(chain)
+    expect(context).toEqual({
+      accountAddress: account.getAddress('evm'),
+      chain,
+      config: expect.objectContaining({
+        owners,
+        useDevContracts: true,
+        provider: expect.objectContaining({
+          urls: expect.objectContaining({ [chain.id]: rpc.url }),
+        }),
+      }),
+    })
+    expect(last.mock.calls[0]?.[0].config).toBe(context?.config)
+    const signed = await account.signExecution(prepared)
+    expect(unpack(signed).calls).toEqual([
+      { ...direct, value: 0n, data: '0x' },
+      { ...input.calls[0], value: 0n },
+      { ...direct, value: 0n, data: '0x' },
+      { ...input.calls[0], value: 0n },
+      { to: sessionOwner.address, value: 0n, data: '0x' },
+    ])
+    await account.submitExecution(signed)
+    expect(first).toHaveBeenCalledTimes(1)
+    expect(last).toHaveBeenCalledTimes(1)
+  })
 
   function afterExpiry(signed: SignedExecution) {
     return { number: 18n, timestamp: (signed.expires as bigint) + 1n }

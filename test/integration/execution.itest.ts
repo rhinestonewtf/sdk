@@ -11,12 +11,15 @@ import {
   hashMessage,
   hashTypedData,
   http,
+  parseAbi,
   parseEther,
 } from 'viem'
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts'
 import { baseSepolia as chain } from 'viem/chains'
 import { expect, onTestFinished, test, vi } from 'vitest'
-import { RhinestoneSDK } from '../../src'
+import { type ExecutionInput, RhinestoneSDK } from '../../src'
+import * as passkeys from '../../src/actions/passkeys'
+import { WEBAUTHN_VALIDATOR_ADDRESS } from '../../src/evm'
 import { toSession } from '../../src/smart-sessions'
 import { createFakeOrchestratorV2 } from '../fakes/orchestrator-v2'
 import { propertyParameters } from '../utils/property'
@@ -89,11 +92,39 @@ async function setup() {
     ).toBe('success')
     return account
   }
-  return { rpc, wallet, deploy, orchestrator, sdk }
+  async function execute(
+    account: Awaited<ReturnType<typeof deploy>>,
+    calls: ExecutionInput['calls'],
+  ) {
+    const prepared = await account.prepareExecution({ chain, calls })
+    const signed = await account.signExecution(prepared)
+    let relayed: Hash | undefined
+    orchestrator.respond(async ({ body }) => {
+      expect(body.leg).toEqual({
+        type: 'evm',
+        chainId: `eip155:${chain.id}`,
+        calls: [signed.call],
+      })
+      relayed = await wallet.sendTransaction({
+        ...signed.call,
+        gas: 3_000_000n,
+      })
+      expect(
+        (await rpc.waitForTransactionReceipt({ hash: relayed })).status,
+      ).toBe('success')
+      return Response.json({ intentId: body.intentId }, { status: 201 })
+    })
+    const submitted = await account.submitExecution(signed)
+    const receipt = await account.waitForExecution(submitted, {
+      timeout: 10_000,
+    })
+    expect(receipt.transactionHash).toBe(relayed)
+  }
+  return { rpc, wallet, deploy, execute, sdk }
 }
 
 test('relays the submitted Nexus call and finds its execution on Base Sepolia', async () => {
-  const { rpc, wallet, deploy, orchestrator } = await setup()
+  const { rpc, deploy, execute } = await setup()
   const owner = newOwner()
   const account = await deploy(owner)
 
@@ -103,27 +134,7 @@ test('relays the submitted Nexus call and finds its execution on Base Sepolia', 
     functionName: 'approve',
     args: [owner.address, 42n],
   })
-  const prepared = await account.prepareExecution({
-    chain,
-    calls: [{ to: weth, data }],
-  })
-  const signed = await account.signExecution(prepared)
-  let relayed: Hash | undefined
-  orchestrator.respond(async ({ body }) => {
-    expect(body.leg).toEqual({
-      type: 'evm',
-      chainId: `eip155:${chain.id}`,
-      calls: [signed.call],
-    })
-    relayed = await wallet.sendTransaction({ ...signed.call, gas: 3_000_000n })
-    expect(
-      (await rpc.waitForTransactionReceipt({ hash: relayed })).status,
-    ).toBe('success')
-    return Response.json({ intentId: body.intentId }, { status: 201 })
-  })
-  const submitted = await account.submitExecution(signed)
-  const receipt = await account.waitForExecution(submitted, { timeout: 10_000 })
-  expect(receipt.transactionHash).toBe(relayed)
+  await execute(account, [{ to: weth, data }])
   expect(
     await rpc.readContract({
       address: weth,
@@ -132,6 +143,30 @@ test('relays the submitted Nexus call and finds its execution on Base Sepolia', 
       args: [account.getAddress('evm'), owner.address],
     }),
   ).toBe(42n)
+})
+
+test('enables and disables the passkey validator through sponsored Nexus calls', async () => {
+  const { rpc, deploy, execute } = await setup()
+  const account = await deploy(newOwner())
+  const installed = () =>
+    rpc.readContract({
+      address: account.getAddress('evm'),
+      abi: parseAbi([
+        'function isModuleInstalled(uint256,address,bytes) view returns (bool)',
+      ]),
+      functionName: 'isModuleInstalled',
+      args: [1n, WEBAUTHN_VALIDATOR_ADDRESS, '0x'],
+    })
+  const credential = {
+    pubKey:
+      '0x580a9af0569ad3905b26a703201b358aa0904236642ebe79b22a19d00d3737637d46f725a5427ae45a9569259bf67e1e16b187d7b3ad1ed70138c4f0409677d1',
+    authenticatorId: 'test',
+  } as const
+  expect(await installed()).toBe(false)
+  await execute(account, [passkeys.enable(credential)])
+  expect(await installed()).toBe(true)
+  await execute(account, [passkeys.disable()])
+  expect(await installed()).toBe(false)
 })
 
 test('ERC-1271 rejects signatures for different accounts, content, owners or sessions', async () => {

@@ -1,12 +1,15 @@
 import type { Address, Chain, Hash, Hex } from 'viem'
-import type { CalldataInput, ChainSessionConfig } from '../config/account'
+import type { CallInput, ChainSessionConfig } from '../config/account'
 import type { PreparedIntentExecutorOperation } from './operation'
 import type { SubmittedIntentExecution } from './tracking'
 
-/** Sponsored calls on one EVM chain. Omit `grant` to use the configured owners. */
+export type { CalldataInput, CallResolveContext } from '../config/account'
+
+/** Sponsored direct calls and action builder results on one EVM chain. Omit `grant` to use the configured owners. */
 export interface ExecutionInput {
   readonly chain: Chain
-  readonly calls: readonly [CalldataInput, ...CalldataInput[]]
+  /** Actions resolve once in order during preparation. The batch must yield at least one call. */
+  readonly calls: readonly [CallInput, ...CallInput[]]
   /** Unix seconds. Defaults to two minutes from preparation where signed expiry is supported. */
   readonly expires?: number
   readonly grant?: ChainSessionConfig

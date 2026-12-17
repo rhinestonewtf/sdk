@@ -1,4 +1,4 @@
-import type { Address } from 'viem'
+import type { Address, Chain } from 'viem'
 import { toEvmChainReference } from '../chains/caip2'
 import { normalizeTokenAddress } from '../chains/tokens'
 import { UnsupportedAccountCapabilityError } from '../errors/capability'
@@ -10,6 +10,8 @@ import type {
 import type { SignedIntentExecution } from './submission'
 import type { SubmittedIntentExecution } from './tracking'
 import {
+  type CalldataInput,
+  type CallResolveContext,
   type ExecutionInput,
   type ExecutionReceipt,
   PreparedExecution,
@@ -20,6 +22,7 @@ import {
 } from './types'
 
 export interface AccountExecutionWorkflows {
+  readonly callContext: (chain: Chain) => CallResolveContext
   readonly prepare: (
     input: IntentExecutorOperationInput,
   ) => Promise<PreparedIntentExecutorOperation>
@@ -61,9 +64,21 @@ export function createAccountExecution(workflows: AccountExecutionWorkflows) {
       expires,
       grant,
     }: ExecutionInput): Promise<PreparedExecution> {
+      let context: CallResolveContext | undefined
+      const resolved: CalldataInput[] = []
+      for (const call of calls) {
+        if (!('resolve' in call)) {
+          resolved.push(call)
+          continue
+        }
+        context ??= workflows.callContext(chain)
+        const result = await call.resolve(context)
+        if (Array.isArray(result)) resolved.push(...result)
+        else resolved.push(result)
+      }
       const prepared = await workflows.prepare({
         chain: toEvmChainReference(chain.id),
-        calls: calls.map((call) => normalizeCall(call, chain.id)),
+        calls: resolved.map((call) => normalizeCall(call, chain.id)),
         ...(expires === undefined ? {} : { expires }),
         ...(grant
           ? { grant: { ...grant, session: { ...grant.session } } }
@@ -114,10 +129,7 @@ export function createAccountExecution(workflows: AccountExecutionWorkflows) {
   }
 }
 
-export function normalizeCall(
-  call: ExecutionInput['calls'][number],
-  chainId: number,
-) {
+export function normalizeCall(call: CalldataInput, chainId: number) {
   return {
     target: normalizeTokenAddress(call.to, chainId, false) as Address,
     value: call.value ?? 0n,

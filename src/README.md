@@ -55,6 +55,8 @@ async function execute(apiKey: string, owner: Account, to: Address, data: Hex) {
 }
 ```
 
+You can mix direct calls with action builders, for example `calls: [passkeys.enable(credential), { to, data }]` with `import * as passkeys from '@rhinestone/sdk-v4/actions/passkeys'`. Preparation resolves actions once in order. The batch must yield at least one call.
+
 Keep the same account instance for all four steps. `submitExecution` is available only in development. To relay the call yourself, use `signed.call`.
 
 `waitForExecution` reads `IntentExecuted` logs through your RPC provider. A timeout does not prove the execution expired. Wait again with the same handle or a longer `timeout` in milliseconds. Only `ExecutionExpiredError` confirms finalized expiry with no matching event.
