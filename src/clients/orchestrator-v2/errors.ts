@@ -33,8 +33,8 @@ export class IntentRejectedError extends ValidationError {
 export class IntentIdConflictError extends ConflictError {}
 
 /**
- * Orchestrator-v2 stored the intent but could not forward it. The intent can
- * still execute until it expires, and resending the same ID conflicts.
+ * Orchestrator-v2 stored the intent but did not confirm forwarding it. The
+ * intent can still execute until it expires, and resending the same ID conflicts.
  */
 export class IntentSubmissionFailedError extends OrchestratorError {
   constructor(params: BaseErrorParams) {
@@ -56,7 +56,7 @@ export function isIntentIdConflictError(
   return error instanceof IntentIdConflictError
 }
 
-/** Check for an intent orchestrator-v2 stored but could not forward. */
+/** Check for an intent orchestrator-v2 stored without confirming its forwarding. */
 export function isIntentSubmissionFailedError(
   error: unknown,
 ): error is IntentSubmissionFailedError {
@@ -89,6 +89,7 @@ export function parseOrchestratorV2Error(
     case 'intent_id_conflict':
       return new IntentIdConflictError(base)
     case 'submission_failed':
+    case 'intent_changed':
       return new IntentSubmissionFailedError(base)
     case 'internal_error':
       return new InternalServerError(base)

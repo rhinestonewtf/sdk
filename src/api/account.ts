@@ -177,7 +177,7 @@ export interface ManagedEvmAccount<
    * @returns The submitted execution to pass to `waitForExecution`
    * @throws IntentRejectedError when the orchestrator refuses the execution; nothing was stored
    * @throws IntentIdConflictError when this execution was already submitted; wait on that submission instead
-   * @throws IntentSubmissionFailedError when the execution was stored but not relayed; it can still run until it expires
+   * @throws IntentSubmissionFailedError when the execution was stored but its relay was not confirmed; it can still run until it expires
    * @throws UnsupportedAccountCapabilityError when `signed`, or the result of `replace`, is not an unchanged `signExecution` result of this account instance, `replace` returned the same intent ID or another chain, or the SDK runs in production
    * @example
    * ```ts
