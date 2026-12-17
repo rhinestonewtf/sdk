@@ -19,12 +19,13 @@ import {
 } from '../accounts/solana/address'
 import { compressedCurvePoint } from '../accounts/solana/keys'
 import { compressP256PublicKey } from '../accounts/solana/passkey'
+import { resolveCalls } from '../calls/resolve'
 import { toEvmChainReference } from '../chains/caip2'
-import { getChainById } from '../chains/catalog'
 import type { SolanaAddress } from '../chains/non-evm'
+import { normalizeTokenAddress } from '../chains/tokens'
 import type {
+  CalldataInput,
   CallInput,
-  CallResolveContext,
   EvmAccountConfig,
   RhinestoneAccountConfig,
   Session,
@@ -44,7 +45,7 @@ import {
   AccountVmNotConfiguredError,
   InvalidAccountConfigError,
 } from '../errors/capability'
-import { createAccountExecution, normalizeCall } from '../execution/account'
+import { createAccountExecution } from '../execution/account'
 import type {
   ExecutionInput,
   ExecutionReceipt,
@@ -474,11 +475,6 @@ export function createAccountFacade<C extends RhinestoneAccountConfig>(
   const getEvmAddress = (ctx = context('get-address')) =>
     workflowsFor(ctx).getAddress(ctx, referenceChain())
   const execution = createAccountExecution({
-    callContext: (chain) => ({
-      config: compatibilityConfig as CallResolveContext['config'],
-      chain,
-      accountAddress: getEvmAddress(),
-    }),
     prepare: (input) => {
       const ctx = context('prepare-execution')
       return workflowsFor(ctx).prepareExecution(ctx, input)
@@ -529,7 +525,19 @@ export function createAccountFacade<C extends RhinestoneAccountConfig>(
   })()
   const account: ManagedEvmAccount<C> = {
     config: publicConfig as Readonly<CapturedConfig<C>>,
-    prepareExecution: execution.prepareExecution,
+    async prepareExecution({ calls, ...input }) {
+      return execution.prepareExecution({
+        ...input,
+        calls: await resolveCalls(
+          calls.map((call) => adaptCall(call, input.chain)),
+          {
+            account: getEvmAddress(),
+            chain: toEvmChainReference(input.chain.id),
+            config: compatibilityConfig,
+          },
+        ),
+      })
+    },
     signExecution: execution.signExecution,
     submitExecution: execution.submitExecution,
     isDeployed(chain) {
@@ -573,7 +581,7 @@ export function createAccountFacade<C extends RhinestoneAccountConfig>(
       const prepared = await workflowsFor(ctx).prepareUserOperation(ctx, {
         chain: toEvmChainReference(transaction.chain.id),
         calls: transaction.calls.map((call) =>
-          adaptCall(call, transaction.chain.id),
+          adaptCall(call, transaction.chain),
         ),
         ...(transaction.gasLimit === undefined
           ? {}
@@ -646,7 +654,7 @@ export function createAccountFacade<C extends RhinestoneAccountConfig>(
       const submitted = await workflowsFor(ctx).sendUserOperation(ctx, {
         chain: toEvmChainReference(transaction.chain.id),
         calls: transaction.calls.map((call) =>
-          adaptCall(call, transaction.chain.id),
+          adaptCall(call, transaction.chain),
         ),
         ...(transaction.gasLimit === undefined
           ? {}
@@ -871,25 +879,28 @@ function userOperationSignerSelection(
   return adaptUserOperationSignerSelection(context.account, transaction.signers)
 }
 
-function adaptCall(call: CallInput, chainId: number) {
+function adaptCall(call: CallInput, chain: Chain) {
   if ('resolve' in call) {
     return {
-      resolve: async (ctx: {
-        config: unknown
-        chain: { id: number }
-        account: Address
-      }) => {
-        const chain = getChainById(ctx.chain.id)
+      resolve: async (ctx: { config: unknown; account: Address }) => {
         const value = await call.resolve({
           config: ctx.config as never,
           chain,
           accountAddress: ctx.account,
         })
         return (Array.isArray(value) ? value : [value]).map((item) =>
-          normalizeCall(item, ctx.chain.id),
+          normalizeCall(item, chain.id),
         )
       },
     }
   }
-  return normalizeCall(call, chainId)
+  return normalizeCall(call, chain.id)
+}
+
+function normalizeCall(call: CalldataInput, chainId: number) {
+  return {
+    target: normalizeTokenAddress(call.to, chainId, false) as Address,
+    value: call.value ?? 0n,
+    data: call.data ?? '0x',
+  }
 }

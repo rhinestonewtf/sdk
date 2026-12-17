@@ -33,11 +33,10 @@ cycles.
 Run `bun run test:integration` with Anvil on `PATH` (CI uses Foundry v1.7.1).
 Anvil forks Base Sepolia over its public RPC with the Prague hardfork.
 The relay test checks the transaction hash and WETH allowance after a signed
-Nexus call. The passkey test checks validator installation and removal through
-sponsored action calls. The ERC-1271 property test enables the same session on
-two Nexus accounts and checks message and typed-data signatures against each
-account's contract. Only the `POST /intents` response is simulated. All
-accounts are disposable and need no testnet funds or API key.
+Nexus call. The ERC-1271 property test enables the same session on two Nexus
+accounts and checks message and typed-data signatures against each account's
+contract. Only the `POST /intents` response is simulated. All accounts are
+disposable and need no testnet funds or API key.
 
 ## Reference examples
 

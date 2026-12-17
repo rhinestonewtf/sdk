@@ -71,10 +71,6 @@ resulting details to `signEnableSession`; do not rebuild an authorized session.
 
 Same-chain sponsored calls are signed locally without a quote:
 `prepareExecution` → `signExecution` → `submitExecution` → `waitForExecution`.
-Preparation resolves action builders once in input order with the account's
-compatibility config, the supplied chain and the EVM address. It flattens
-results alongside direct calls before normalization. The operation rejects
-empty batches and nonzero values before preparation RPC reads.
 Submission accepts only this account's unchanged `signExecution` result,
 records the latest block and posts the call to orchestrator-v2 as a single EVM
 leg. Only development has an orchestrator-v2 host; production is refused before

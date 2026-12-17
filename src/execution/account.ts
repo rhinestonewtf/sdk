@@ -1,6 +1,5 @@
-import type { Address, Chain } from 'viem'
+import type { Call } from '../calls/types'
 import { toEvmChainReference } from '../chains/caip2'
-import { normalizeTokenAddress } from '../chains/tokens'
 import { UnsupportedAccountCapabilityError } from '../errors/capability'
 import type {
   IntentExecutorLegCall,
@@ -10,8 +9,6 @@ import type {
 import type { SignedIntentExecution } from './submission'
 import type { SubmittedIntentExecution } from './tracking'
 import {
-  type CalldataInput,
-  type CallResolveContext,
   type ExecutionInput,
   type ExecutionReceipt,
   PreparedExecution,
@@ -21,8 +18,11 @@ import {
   type WaitForExecutionOptions,
 } from './types'
 
+interface ResolvedExecutionInput extends Omit<ExecutionInput, 'calls'> {
+  readonly calls: readonly Call[]
+}
+
 export interface AccountExecutionWorkflows {
-  readonly callContext: (chain: Chain) => CallResolveContext
   readonly prepare: (
     input: IntentExecutorOperationInput,
   ) => Promise<PreparedIntentExecutorOperation>
@@ -63,22 +63,10 @@ export function createAccountExecution(workflows: AccountExecutionWorkflows) {
       calls,
       expires,
       grant,
-    }: ExecutionInput): Promise<PreparedExecution> {
-      let context: CallResolveContext | undefined
-      const resolved: CalldataInput[] = []
-      for (const call of calls) {
-        if (!('resolve' in call)) {
-          resolved.push(call)
-          continue
-        }
-        context ??= workflows.callContext(chain)
-        const result = await call.resolve(context)
-        if (Array.isArray(result)) resolved.push(...result)
-        else resolved.push(result)
-      }
+    }: ResolvedExecutionInput): Promise<PreparedExecution> {
       const prepared = await workflows.prepare({
         chain: toEvmChainReference(chain.id),
-        calls: resolved.map((call) => normalizeCall(call, chain.id)),
+        calls,
         ...(expires === undefined ? {} : { expires }),
         ...(grant
           ? { grant: { ...grant, session: { ...grant.session } } }
@@ -126,13 +114,5 @@ export function createAccountExecution(workflows: AccountExecutionWorkflows) {
       }
       return workflows.wait(submitted, options?.timeout)
     },
-  }
-}
-
-export function normalizeCall(call: CalldataInput, chainId: number) {
-  return {
-    target: normalizeTokenAddress(call.to, chainId, false) as Address,
-    value: call.value ?? 0n,
-    data: call.data ?? '0x',
   }
 }

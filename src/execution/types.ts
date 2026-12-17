@@ -3,9 +3,7 @@ import type { CallInput, ChainSessionConfig } from '../config/account'
 import type { PreparedIntentExecutorOperation } from './operation'
 import type { SubmittedIntentExecution } from './tracking'
 
-export type { CalldataInput, CallResolveContext } from '../config/account'
-
-/** Sponsored direct calls and action builder results on one EVM chain. Omit `grant` to use the configured owners. */
+/** Sponsored calls on one EVM chain. Omit `grant` to use the configured owners. */
 export interface ExecutionInput {
   readonly chain: Chain
   /** Actions resolve once in order during preparation. The batch must yield at least one call. */
