@@ -26,30 +26,6 @@ export type {
   TronChain,
 } from './chains/non-evm'
 export type {
-  AppFeeBalances,
-  AppFeeRate,
-  Caip2ChainId,
-  HyperCoreAction,
-  HyperCoreBatchModifyAction,
-  HyperCoreCancelAction,
-  HyperCoreCancelByCloidAction,
-  HyperCoreModifyAction,
-  HyperCoreOrder,
-  HyperCoreOrderAction,
-  HyperCoreOrderType,
-  HyperCoreTimeInForce,
-  HyperCoreUpdateIsolatedMarginAction,
-  HyperCoreUpdateLeverageAction,
-  Portfolio,
-  ProtocolFeeRate,
-  SettlementLayer,
-  SettlementLayerFilter,
-  SplitIntentsInput,
-  SplitIntentsResult,
-  SwapQuoter,
-  SwapQuoterFilter,
-} from './clients/orchestrator/public'
-export type {
   AccountProviderConfig,
   AccountType,
   BundlerConfig,
@@ -103,6 +79,19 @@ export type {
   SubmittedExecution,
   WaitForExecutionOptions,
 } from './execution/types'
+export type {
+  HyperCoreAction,
+  HyperCoreBatchModifyAction,
+  HyperCoreCancelAction,
+  HyperCoreCancelByCloidAction,
+  HyperCoreModifyAction,
+  HyperCoreOrder,
+  HyperCoreOrderAction,
+  HyperCoreOrderType,
+  HyperCoreTimeInForce,
+  HyperCoreUpdateIsolatedMarginAction,
+  HyperCoreUpdateLeverageAction,
+} from './hypercore/actions'
 export type {
   SessionRefusal,
   SessionRefusalCode,

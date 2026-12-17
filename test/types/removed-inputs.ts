@@ -12,7 +12,6 @@ import { accountA } from '../consts'
 
 const owners = { type: 'ecdsa' as const, accounts: [accountA] }
 const definition = { chain: base, owners }
-const sdk = new RhinestoneSDK({ auth: { mode: 'apiKey', apiKey: 'types' } })
 // @ts-expect-error Top-level auth shorthand is removed.
 new RhinestoneSDK({ apiKey: 'types' })
 new RhinestoneSDK({
@@ -32,10 +31,6 @@ const domain: DomainDefinition = { ...definition, claimPolicies: undefined }
 toSession({ ...definition, claimPolicies: [] })
 // @ts-expect-error Standalone validation cannot accept raw claims.
 validateSession({ ...definition, claimPolicies: undefined })
-// @ts-expect-error Online creation cannot accept raw claims.
-sdk.createSession({ ...definition, claimPolicies: [] })
-// @ts-expect-error Online validation cannot accept raw claims.
-sdk.validateSession({ ...definition, claimPolicies: undefined })
 const replacement = toSession({
   ...definition,
   crossChainPermits: [{ settlementLayers: ['ACROSS'] }],

@@ -176,8 +176,8 @@ describe('orchestrator-v2 client', () => {
       },
       {
         status: 422,
-        code: 'depends_on_not_supported',
-        message: 'dependsOn is not supported yet; send a single leg',
+        code: 'bridge_not_supported',
+        message: 'bridge intents are not supported yet',
         type: IntentRejectedError,
         base: ValidationError,
         sdkCode: 'VALIDATION_ERROR',

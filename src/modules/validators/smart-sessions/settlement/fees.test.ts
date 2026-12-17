@@ -510,7 +510,7 @@ describe('allowFees refuses', () => {
     const input = permit(LAYERS['SAME_CHAIN_IE transfer'])
     expect(() => scope(input, null)).not.toThrow()
     expect(() => scope({ ...input, allowFees: true }, null)).toThrow(
-      'create the session with sdk.createSession',
+      'pass options.settlement to toSession',
     )
   })
 

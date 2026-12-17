@@ -61,42 +61,6 @@ describe('architecture rules', () => {
     expect(violations.map(({ rule }) => rule)).toContain('workflow-isolation')
   })
 
-  test('keeps the orchestrator-v2 path off the v1 client', () => {
-    for (const from of [
-      'src/execution/operation.ts',
-      'src/clients/orchestrator-v2/client.ts',
-      'src/clients/http/fetch.ts',
-    ]) {
-      for (const to of [
-        'src/clients/orchestrator/errors.ts',
-        'src/clients/orchestrator/public.ts',
-      ]) {
-        expect(
-          analyzeArchitecture(graph([{ from, to, typeOnly: true }])).map(
-            ({ rule }) => rule,
-          ),
-        ).toContain('orchestrator-v2-isolation')
-      }
-    }
-
-    expect(
-      analyzeArchitecture(
-        graph([
-          {
-            from: 'src/clients/orchestrator/client.ts',
-            to: 'src/clients/http/fetch.ts',
-            typeOnly: false,
-          },
-          {
-            from: 'src/execution/submission.ts',
-            to: 'src/clients/orchestrator-v2/port.ts',
-            typeOnly: true,
-          },
-        ]),
-      ),
-    ).toEqual([])
-  })
-
   test('isolates the execution workflow', () => {
     const rules = (from: string, to: string, typeOnly = false) =>
       analyzeArchitecture(graph([{ from, to, typeOnly }])).map(

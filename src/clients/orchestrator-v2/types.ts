@@ -38,7 +38,6 @@ export type OrchestratorV2Leg = OrchestratorV2EvmLeg | OrchestratorV2SvmLeg
 
 export interface OrchestratorV2Intent {
   readonly intentId: bigint
-  readonly quoteId?: string
   readonly leg: OrchestratorV2Leg
 }
 

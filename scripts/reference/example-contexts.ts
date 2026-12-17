@@ -43,16 +43,6 @@ export const exampleContexts: Record<string, ExampleContext[]> = {
       'declare const apiKey: string\ndeclare const owner: import("viem").LocalAccount\n',
     ),
   ],
-  'rhinestone-sdk/get-app-fee-balances': [context(sdk)],
-  'rhinestone-sdk/split-intents': [
-    context(sdk + argument('sdk', 'splitIntents', 'input')),
-  ],
-  'rhinestone-sdk/create-session': [
-    context(sdk + argument('sdk', 'createSession', 'definition')),
-  ],
-  'rhinestone-sdk/validate-session': [
-    context(sdk + argument('sdk', 'validateSession', 'definition')),
-  ],
   'account/deployment/get-init-data': [context(evm)],
   'account/deployment/is-deployed': [context(evm)],
   'account/deployment/sign-eip7702-init-data': [context(evm)],
@@ -65,7 +55,6 @@ export const exampleContexts: Record<string, ExampleContext[]> = {
   ],
   'account/reads/get-executors': [context(evm)],
   'account/reads/get-owners': [context(evm)],
-  'account/reads/get-portfolio': [context(evm)],
   'account/reads/get-validators': [context(evm)],
   'account/signing/sign-message': [
     context(

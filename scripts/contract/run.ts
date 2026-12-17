@@ -224,7 +224,7 @@ async function main(): Promise<void> {
   const baseReference =
     process.env.SDK_CONTRACT_BASE_SHA ??
     process.env.SDK_CONTRACT_BASE_REF ??
-    'origin/release'
+    'origin/v4'
   const baseSha = resolveCommit(baseReference)
   const currentSha = resolveCommit('HEAD')
   const currentStatus = runCommand('git', ['status', '--porcelain=v1'], {
@@ -233,7 +233,7 @@ async function main(): Promise<void> {
   })
   if (baseSha === currentSha && currentStatus === '') {
     throw new Error(
-      'The current subject is the clean base release; refusing to compare the same tree twice',
+      'The current subject is the clean base commit; refusing to compare the same tree twice',
     )
   }
 

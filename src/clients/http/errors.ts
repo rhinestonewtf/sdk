@@ -1,24 +1,10 @@
 type ErrorCode =
   | 'VALIDATION_ERROR'
-  | 'INSUFFICIENT_LIQUIDITY'
-  | 'NOT_FOUND'
   | 'UNAUTHORIZED'
   | 'FORBIDDEN'
-  | 'KEY_SCOPE_DENIED'
   | 'CONFLICT'
-  | 'UNPROCESSABLE_CONTENT'
   | 'TOO_MANY_REQUESTS'
-  | 'SETTLEMENT_QUOTE_ERROR'
-  | 'SETTLEMENT_EXECUTION_ERROR'
-  | 'SIMULATION_FAILED'
-  | 'EXTERNAL_SERVICE_TIMEOUT'
-  | 'RELAYER_MARKET_UNAVAILABLE'
   | 'INTERNAL_ERROR'
-
-interface ValidationIssue {
-  message: string
-  context?: Record<string, unknown>
-}
 
 interface ErrorDetail {
   message: string
@@ -45,9 +31,9 @@ class OrchestratorError extends Error {
 }
 
 class ValidationError extends OrchestratorError {
-  readonly issues: ValidationIssue[]
+  readonly issues: ErrorDetail[]
 
-  constructor(params: BaseErrorParams & { issues?: ValidationIssue[] }) {
+  constructor(params: BaseErrorParams & { issues?: ErrorDetail[] }) {
     super({ ...params, code: 'VALIDATION_ERROR' })
     this.issues = params.issues ?? []
   }
@@ -60,8 +46,8 @@ class UnauthorizedError extends OrchestratorError {
 }
 
 class ForbiddenError extends OrchestratorError {
-  constructor(params: BaseErrorParams & { code?: ErrorCode }) {
-    super({ ...params, code: params.code ?? 'FORBIDDEN' })
+  constructor(params: BaseErrorParams) {
+    super({ ...params, code: 'FORBIDDEN' })
   }
 }
 
@@ -93,6 +79,11 @@ function isOrchestratorError(error: unknown): error is OrchestratorError {
   return error instanceof OrchestratorError
 }
 
+/** Check for an internal server error. Never retry a stored `submission_failed` intent. */
+export function isRetryable(error: unknown): boolean {
+  return error instanceof InternalServerError
+}
+
 function isRateLimited(error: unknown): error is RateLimitedError {
   return error instanceof RateLimitedError
 }
@@ -107,7 +98,7 @@ function isAuthError(
   return error instanceof UnauthorizedError || error instanceof ForbiddenError
 }
 
-export type { BaseErrorParams, ErrorCode, ErrorDetail, ValidationIssue }
+export type { BaseErrorParams, ErrorDetail }
 export {
   isOrchestratorError,
   isAuthError,

@@ -163,7 +163,7 @@ export interface SwapScopeInput {
 /** `true` for the default 100 bps slippage, or an explicit tolerance. */
 export type StableSwapFloor = true | { readonly maxSlippageBps: number }
 
-/** A USD stablecoin the orchestrator serves as 1:1 (`/chains` `settlement.usdStablecoins`). */
+/** A USD stablecoin treated as 1:1 in the supplied settlement catalog. */
 export interface ServedStablecoin {
   readonly address: Address
   readonly symbol: string

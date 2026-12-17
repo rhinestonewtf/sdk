@@ -1,5 +1,5 @@
 import type { Hex } from 'viem'
-import type { HyperCoreAction } from '../clients/orchestrator/public'
+import type { HyperCoreAction } from './actions'
 
 /** Size, either as a USD notional to convert or in units of the asset. */
 type PerpOrderSize =

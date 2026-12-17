@@ -1,27 +1,7 @@
-import type { WireQuoteRequest } from '../../src/clients/orchestrator/wire'
 import type { EvmAccountConfig } from '../../src/evm/index'
 import type { PerpMarket, PerpPosition } from '../../src/hypercore/index'
 import { getPerpMarkets, getPerpPosition } from '../../src/hypercore/index'
-import type { HyperCoreAction } from '../../src/index'
 import { RhinestoneSDK } from '../../src/index'
-
-type AssignableTo<Narrow, Wide> = [Narrow] extends [Wide] ? true : never
-
-type WireHyperCoreDestination = Extract<
-  WireQuoteRequest['destination'],
-  { vm: 'hypercore' }
->
-type WireHyperCoreAction = NonNullable<
-  NonNullable<WireHyperCoreDestination['execution']>['actions']
->[number]
-
-// `HyperCoreAction` is hand-written for its documentation and its `Hex`/`Address`
-// field types, so nothing makes it track the generated wire shape except this.
-// It catches the drift that matters — a field the orchestrator now requires, or
-// an enum it has narrowed — because either makes ours stop assigning. It does
-// not catch the wire growing a value we simply do not offer yet.
-const actionMatchesWire: AssignableTo<HyperCoreAction, WireHyperCoreAction> =
-  true
 
 const account = '0x1111111111111111111111111111111111111111' as const
 
@@ -39,7 +19,6 @@ const sdk = new RhinestoneSDK({
 const markets: Promise<PerpMarket[]> = getPerpMarkets()
 const position: Promise<PerpPosition | null> = getPerpPosition(account, 'BTC')
 
-void actionMatchesWire
 void configured
 void sdk
 void markets

@@ -7,11 +7,6 @@ import type {
 } from 'viem'
 import type { EvmChainReference } from '../chains/types'
 import type { BundlerPort } from '../clients/bundler/port'
-import type { OrchestratorPort } from '../clients/orchestrator/port'
-import type {
-  OrchestratorAppFeeBalances,
-  OrchestratorPortfolio,
-} from '../clients/orchestrator/types'
 import type { OrchestratorV2Port } from '../clients/orchestrator-v2/port'
 import type { PaymasterPort } from '../clients/paymaster/port'
 import type { IntentExecutionPort, RpcPort } from '../clients/rpc/port'
@@ -26,10 +21,8 @@ import type {
 } from '../execution/operation'
 import type { SignedIntentExecution } from '../execution/submission'
 import type { ClockPort, SubmittedIntentExecution } from '../execution/tracking'
-import type { SessionValidation } from '../modules/validators/smart-sessions/refusals'
 import type {
   Session,
-  SessionDefinition,
   SessionDetails,
   SessionDetailsOptions,
 } from '../modules/validators/smart-sessions/types'
@@ -48,7 +41,6 @@ import type {
 } from '../transactions/user-operations/types'
 
 export interface CoreDependencies {
-  readonly orchestrator: OrchestratorPort
   readonly orchestratorV2?: OrchestratorV2Port
   readonly rpc: RpcPort
   readonly intentExecutions: IntentExecutionPort
@@ -56,26 +48,6 @@ export interface CoreDependencies {
   readonly paymaster?: PaymasterPort
   readonly signerInvoker?: SignerInvocationPort
   readonly clock: ClockPort
-}
-
-export type AccountDependencyResolver<CompatibilityConfig = unknown> = (
-  context: AccountInvocationContext<CompatibilityConfig>,
-) => CoreDependencies
-
-export interface ProjectWorkflows {
-  readonly splitIntents: OrchestratorPort['splitIntents']
-  readonly getAppFeeBalances: () => Promise<OrchestratorAppFeeBalances>
-  /**
-   * Note: this port takes the chain-unaware `SessionDefinition`, so `swap.via`
-   * is not narrowed to the chain's venues here the way `toSession` narrows it.
-   * `SwapVenueFor` falls back to allowing every venue when the chain id isn't
-   * statically known, and `resolveSwapScope` rejects an undeployed venue at
-   * runtime.
-   */
-  readonly createSession: (definition: SessionDefinition) => Promise<Session>
-  readonly validateSession: (
-    definition: SessionDefinition,
-  ) => Promise<SessionValidation>
 }
 
 export interface AccountWorkflows<CompatibilityConfig = unknown> {
@@ -170,10 +142,6 @@ export interface AccountWorkflows<CompatibilityConfig = unknown> {
       readonly signers?: OwnerSignerSelection
     },
   ) => Promise<SignedUserOperation<CompatibilityConfig>>
-  readonly getPortfolio: (
-    context: AccountInvocationContext<CompatibilityConfig>,
-    onTestnets?: boolean,
-  ) => Promise<OrchestratorPortfolio>
   readonly getInitData: (
     context: AccountInvocationContext<CompatibilityConfig>,
   ) => { readonly factory: Address; readonly factoryData: Hex }
@@ -218,13 +186,7 @@ export interface AccountComposition<CompatibilityConfig = unknown> {
 
 export interface CoreComposition<CompatibilityConfig = unknown> {
   readonly config: ResolvedSdkConfig
-  readonly project: ProjectWorkflows
   readonly createAccount: (
     context: AccountInvocationContext<CompatibilityConfig>,
   ) => AccountComposition<CompatibilityConfig>
 }
-
-export type CoreCompositionFactory<CompatibilityConfig = unknown> = (
-  config: ResolvedSdkConfig,
-  dependencies: CoreDependencies,
-) => CoreComposition<CompatibilityConfig>

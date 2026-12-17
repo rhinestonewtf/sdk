@@ -12,8 +12,7 @@ addresses and factory data do not change with these session compiler defaults.
 | `SessionDefinition.claimPolicies` | Standard settlement routes use `crossChainPermits`; arbitrary custom spenders have no replacement definition input |
 
 Delete removed keys entirely. Setting them to `undefined` or an empty value
-still rejects at runtime, even on widened objects. Online creation throws before
-RPC/catalog reads; online and standalone validation report
+still rejects at runtime, even on widened objects. `toSession` throws and `validateSession` reports
 `REMOVED_CLAIM_POLICIES_INPUT` without resolving the rest of the definition.
 Nested API-key/JWT auth and bundler/paymaster service credentials are unchanged.
 
@@ -34,10 +33,12 @@ all unrelated actions. Re-enabling an already-enabled budgeted session requires
 permit at most one settlement transaction per participating chain, not one op.
 
 Action windows use the action-enforcing TimeFramePolicy; settlement/once policy
-addresses and deployed UAP copies are defaulted by chain/environment. Offline
-resolution needs caller-supplied catalog data for catalog-dependent routes and
-does not verify bytecode. Prefer `sdk.createSession`/`sdk.validateSession` for
-online checks. Fees and stable-swap floors stay opt-in; their coverage is not a
+addresses and deployed UAP copies are defaulted by chain/environment. Replace
+`sdk.createSession` and `sdk.validateSession` with synchronous `toSession` and
+`validateSession` from `@rhinestone/sdk/smart-sessions`. Pass `settlement`,
+`wrappedNativeToken` and `useDevContracts` as needed in the second argument.
+Verify policy copies yourself: neither helper checks deployed bytecode.
+Fees and stable-swap floors stay opt-in; their coverage is not a
 universal spending bound.
 
 ## Persisted artifacts
@@ -45,7 +46,7 @@ universal spending bound.
 `Session.claimPolicies` remains compiled signing metadata, not an input to the
 new-definition compiler. Keep it, the encoded ERC-1271 list, salt, actions and
 permissionId intact. Pass the restored `Session` to enable/disable/sign methods;
-never send it back through `createSession`, `toSession` or definition validation.
+never send it back through `toSession` or definition validation.
 Informational access/coverage metadata is optional on older persisted sessions.
 
 Rebuilding under a new catalog, clock or defaults can change permissionId and

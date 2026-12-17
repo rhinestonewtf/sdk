@@ -4,7 +4,7 @@
 
 Run `bun run check:architecture` to check dependency direction and cycles.
 
-- Inject concrete clients at the API boundary. Queries and workflows depend
+- Inject concrete clients at the API boundary. Workflows depend
   on narrow ports and domain types.
 - Pass resolved inputs into the core. Keep aggregate SDK configuration and
   published entry points out of internal imports.
@@ -33,15 +33,10 @@ receiver may accompany that facade.
 
 ## Smart Sessions
 
-`api/queries/session.ts` supplies RPC and the served settlement catalog to the
-pure compiler. `sdk.createSession` checks UniversalActionPolicy copies against
-canonical bytecode, then loads `/chains` for wrapped-native and settlement
-addresses. `sdk.validateSession` follows the same reads, collecting stable
-refusal codes, warnings, access and coverage; transport failures still throw.
-Standalone `/smart-sessions` `toSession` and `validateSession` take optional
-`settlement` and `wrappedNativeToken` inputs and never perform those reads.
-A shared definition guard rejects any present `claimPolicies` key before online
-RPC/catalog reads or offline compilation; validation returns the stable
+`toSession` and `validateSession` from `/smart-sessions` compile definitions
+without network reads. Supply `settlement` and `wrappedNativeToken` as needed.
+Verify policy copies against canonical bytecode before using them. Any present
+`claimPolicies` key fails before compilation; validation returns the stable
 `REMOVED_CLAIM_POLICIES_INPUT` refusal. This includes empty and undefined keys.
 New definitions use `crossChainPermits`; arbitrary custom-arbiter definition
 inputs have no replacement.
@@ -51,7 +46,7 @@ and restore resolved artifacts directly into enable/disable/sign APIs. The
 on-chain Compact claim slot remains empty for newly compiled sessions; claim
 gates are installed on the ERC-1271 list. Low-level encoders and historical
 resolved metadata remain supported. Never feed a stored artifact back into
-`createSession`, `toSession` or definition validation.
+`toSession` or definition validation.
 
 Scoped cross-chain permits default to all enforceable layers; explicit lists
 refuse unsupported layers, while `all` reports dropped layers. Open fallback

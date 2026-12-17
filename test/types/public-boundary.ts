@@ -6,7 +6,6 @@ import * as actions from '../../src/actions/index'
 import * as mfaActions from '../../src/actions/mfa'
 import * as passkeyActions from '../../src/actions/passkeys'
 import * as sessionActions from '../../src/actions/smart-sessions'
-import type { SponsorLimitKey } from '../../src/errors/index'
 import * as errors from '../../src/errors/index'
 import * as evm from '../../src/evm/index'
 import {
@@ -83,7 +82,6 @@ const ownerSigners = {
   accounts: [owner],
 } as const satisfies SignerSet
 
-const sponsorLimitKey: SponsorLimitKey = 'perIntentUSD'
 const messageSignature: Promise<Hex> = account.signMessage(
   'message',
   mainnet,
@@ -104,7 +102,6 @@ void messageSignature
 void typedDataSignature
 void userOperation
 void registryFreeMfaConfig
-void sponsorLimitKey
 void actions
 void ecdsaActions
 void mfaActions

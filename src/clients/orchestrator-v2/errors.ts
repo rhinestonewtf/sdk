@@ -1,4 +1,5 @@
 import {
+  type BaseErrorParams,
   ConflictError,
   ForbiddenError,
   InternalServerError,
@@ -8,29 +9,21 @@ import {
   ValidationError,
 } from '../http/errors'
 import type { OrchestratorErrorResponse } from '../http/fetch'
-import type { WireErrorCode, WireErrorEnvelope } from './wire'
+import type { WireErrorEnvelope } from './wire'
 
-interface ErrorParams {
-  readonly message: string
-  readonly traceId?: string
-  readonly statusCode?: number
-}
-
-export type IntentRejectionReason = Extract<
-  WireErrorCode,
+export type IntentRejectionReason =
   | 'invalid_request'
   | 'unsupported_media_type'
   | 'calls_empty'
   | 'instructions_empty'
-  | 'depends_on_not_supported'
+  | 'bridge_not_supported'
   | 'unsupported_chain'
->
 
 /** Orchestrator-v2 refused the intent without storing it; `reason` names the check. */
 export class IntentRejectedError extends ValidationError {
   readonly reason: IntentRejectionReason
 
-  constructor(params: ErrorParams & { reason: IntentRejectionReason }) {
+  constructor(params: BaseErrorParams & { reason: IntentRejectionReason }) {
     super(params)
     this.reason = params.reason
   }
@@ -44,7 +37,7 @@ export class IntentIdConflictError extends ConflictError {}
  * still execute until it expires, and resending the same ID conflicts.
  */
 export class IntentSubmissionFailedError extends OrchestratorError {
-  constructor(params: ErrorParams) {
+  constructor(params: BaseErrorParams) {
     super({ ...params, code: 'INTERNAL_ERROR' })
   }
 }
@@ -84,13 +77,13 @@ export function parseOrchestratorV2Error(
     traceId: response.traceId ?? '',
     statusCode: response.status,
   }
-  const code = envelope.code as WireErrorCode | undefined
+  const code = envelope.code
   switch (code) {
     case 'invalid_request':
     case 'unsupported_media_type':
     case 'calls_empty':
     case 'instructions_empty':
-    case 'depends_on_not_supported':
+    case 'bridge_not_supported':
     case 'unsupported_chain':
       return new IntentRejectedError({ ...base, reason: code })
     case 'intent_id_conflict':

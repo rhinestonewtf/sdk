@@ -1,18 +1,15 @@
-import { type Account, type Address, erc20Abi, type Hex } from 'viem'
+import type { Account, Hex } from 'viem'
 import { privateKeyToAccount } from 'viem/accounts'
 import { arbitrum, base as baseChain } from 'viem/chains'
 import { describe, expect, test, vi } from 'vitest'
-import { SETTLEMENT_CATALOG } from '../../test/utils/settlement-catalog'
 import { toEvmChainReference } from '../chains/caip2'
-import { ChainCatalog } from '../clients/orchestrator/chain-catalog'
-import type { OrchestratorPort } from '../clients/orchestrator/port'
 import type { RpcReadPort } from '../clients/rpc/port'
 import { resolveAccountConfig, resolveSdkConfig } from '../config/resolve'
 import type { AccountInvocationContext } from '../config/resolved'
 import { K1_DEFAULT_VALIDATOR_ADDRESS } from '../modules/validators/k1'
 import { getSessionDetails } from '../modules/validators/smart-sessions/authorization'
 import { toSession } from '../modules/validators/smart-sessions/resolve'
-import { createCoreComposition } from './compose'
+import { createAccountComposition } from './compose'
 import type { CoreDependencies } from './compose-types'
 
 const chain = toEvmChainReference(1)
@@ -21,10 +18,6 @@ const owner = privateKeyToAccount(
 )
 const target = '0x0000000000000000000000000000000000000010' as const
 const userOperationHash = `0x${'22'.repeat(32)}` as const
-
-function catalogChain(name: string, testnet: boolean) {
-  return { name, testnet, supportedTokens: 'all' as const }
-}
 
 function fixture() {
   const sdk = resolveSdkConfig({
@@ -40,25 +33,7 @@ function fixture() {
     account,
     compatibilityConfig: {},
   }
-  const orchestrator: OrchestratorPort = {
-    createQuote: vi.fn(),
-    submitIntent: vi.fn(),
-    getIntentStatus: vi.fn(),
-    splitIntents: vi.fn(async () => ({ traceId: 'trace-split', intents: [] })),
-    getPortfolio: vi.fn(async () => ({ tokens: [] })),
-    getAppFeeBalances: vi.fn(async () => ({
-      withdrawableUsd: 1,
-      pendingUsd: 2,
-    })),
-    getChainCatalog: vi.fn(
-      async () =>
-        new ChainCatalog({
-          1: { name: 'Ethereum', testnet: false, supportedTokens: 'all' },
-        }),
-    ),
-  }
   const dependencies = {
-    orchestrator,
     rpc: {
       forChain: () => ({
         getCode: vi.fn(async () => ({ code: undefined })),
@@ -91,15 +66,13 @@ function fixture() {
   return {
     context,
     dependencies,
-    orchestrator,
-    composition: createCoreComposition(sdk, dependencies),
   }
 }
 
 describe('internal core composition', () => {
-  test('runs a UserOperation and project/account queries', async () => {
-    const { composition, context } = fixture()
-    const workflows = composition.createAccount(context).workflows
+  test('runs a UserOperation', async () => {
+    const { dependencies, context } = fixture()
+    const workflows = createAccountComposition(context, dependencies).workflows
     const prepared = await workflows.prepareUserOperation(context, {
       chain,
       calls: [{ target, value: 0n, data: '0x' }],
@@ -108,80 +81,6 @@ describe('internal core composition', () => {
     await expect(
       workflows.submitUserOperation(context, signed),
     ).resolves.toMatchObject({ type: 'userop', hash: userOperationHash })
-    await expect(composition.project.getAppFeeBalances()).resolves.toEqual({
-      withdrawableUsd: 1,
-      pendingUsd: 2,
-    })
-    await expect(workflows.getPortfolio(context)).resolves.toEqual({
-      tokens: [],
-    })
-  })
-
-  test('filters portfolio chains by network and EIP-155 namespace', async () => {
-    const base = fixture()
-    const portfolio = { tokens: [] }
-    const getPortfolio = vi.fn(async () => portfolio)
-    const orchestrator: OrchestratorPort = {
-      ...base.orchestrator,
-      getPortfolio,
-      getChainCatalog: vi.fn(
-        async () =>
-          new ChainCatalog({
-            1: catalogChain('Ethereum', false),
-            1337: catalogChain('HyperCore', false),
-            42161: catalogChain('Arbitrum', false),
-            11155111: catalogChain('Sepolia', true),
-            728126428: catalogChain('Tron', false),
-            792703809: catalogChain('Solana', false),
-          }),
-      ),
-    }
-    const workflows = createCoreComposition(base.context.sdk, {
-      ...base.dependencies,
-      orchestrator,
-    }).createAccount(base.context).workflows
-
-    await expect(workflows.getPortfolio(base.context, false)).resolves.toBe(
-      portfolio,
-    )
-    await expect(workflows.getPortfolio(base.context, true)).resolves.toBe(
-      portfolio,
-    )
-    expect(getPortfolio).toHaveBeenCalledTimes(2)
-    expect(getPortfolio).toHaveBeenNthCalledWith(1, {
-      account: expect.any(String),
-      chainIds: [1, 42161],
-    })
-    expect(getPortfolio).toHaveBeenNthCalledWith(2, {
-      account: expect.any(String),
-      chainIds: [11155111],
-    })
-  })
-
-  test('rejects portfolio reads without an EIP-155 catalog chain', async () => {
-    const base = fixture()
-    const getPortfolio = vi.fn(async () => ({ tokens: [] }))
-    const orchestrator: OrchestratorPort = {
-      ...base.orchestrator,
-      getPortfolio,
-      getChainCatalog: vi.fn(
-        async () =>
-          new ChainCatalog({
-            1337: catalogChain('HyperCore', false),
-            728126428: catalogChain('Tron', false),
-            792703809: catalogChain('Solana', false),
-          }),
-      ),
-    }
-    const workflows = createCoreComposition(base.context.sdk, {
-      ...base.dependencies,
-      orchestrator,
-    }).createAccount(base.context).workflows
-
-    await expect(workflows.getPortfolio(base.context, false)).rejects.toThrow(
-      'No EVM chain is available for portfolio account resolution',
-    )
-    expect(getPortfolio).not.toHaveBeenCalled()
   })
 
   test('reads HCA owners through the explicitly configured factory', async () => {
@@ -219,10 +118,7 @@ describe('internal core composition', () => {
         },
       }),
     }
-    const workflows = createCoreComposition(
-      base.context.sdk,
-      dependencies,
-    ).createAccount(context).workflows
+    const workflows = createAccountComposition(context, dependencies).workflows
 
     await expect(workflows.getOwners(context, chain)).resolves.toEqual({
       accounts: [owner.address],
@@ -268,10 +164,7 @@ describe('internal core composition', () => {
         initData: { address: target },
       }),
     }
-    const workflows = createCoreComposition(
-      base.context.sdk,
-      dependencies,
-    ).createAccount(context).workflows
+    const workflows = createAccountComposition(context, dependencies).workflows
 
     await expect(workflows.getOwners(context, chain)).resolves.toEqual({
       accounts: [owner.address],
@@ -284,8 +177,8 @@ describe('internal core composition', () => {
   })
 
   test('signs messages and typed data with Smart Session owners', async () => {
-    const { composition, context } = fixture()
-    const workflows = composition.createAccount(context).workflows
+    const { dependencies, context } = fixture()
+    const workflows = createAccountComposition(context, dependencies).workflows
     const session = toSession({
       chain: { id: 1 } as never,
       owners: { type: 'ecdsa', accounts: [owner] },
@@ -345,10 +238,10 @@ describe('internal core composition', () => {
     async ({ signing, error }) => {
       const base = fixture()
       const invoke = vi.fn()
-      const workflows = createCoreComposition(base.context.sdk, {
+      const workflows = createAccountComposition(base.context, {
         ...base.dependencies,
         signerInvoker: { invoke },
-      }).createAccount(base.context).workflows
+      }).workflows
       const session = toSession({
         chain: { id: 1 } as never,
         owners: { type: 'ecdsa', accounts: [owner] },
@@ -401,7 +294,10 @@ describe('internal core composition', () => {
         eoa,
       }),
     }
-    const workflows = base.composition.createAccount(signingContext).workflows
+    const workflows = createAccountComposition(
+      signingContext,
+      base.dependencies,
+    ).workflows
 
     await workflows.signEip7702InitData(signingContext)
 
@@ -431,10 +327,10 @@ describe('internal core composition', () => {
         },
       }),
     }
-    const workflows = createCoreComposition(
-      base.context.sdk,
+    const workflows = createAccountComposition(
+      startaleContext,
       dependencies,
-    ).createAccount(startaleContext).workflows
+    ).workflows
     const session = toSession({
       chain: baseChain,
       owners: { type: 'ecdsa', accounts: [owner] },
@@ -475,10 +371,10 @@ describe('internal core composition', () => {
         },
       }),
     }
-    const workflows = createCoreComposition(
-      base.context.sdk,
+    const workflows = createAccountComposition(
+      startaleContext,
       dependencies,
-    ).createAccount(startaleContext).workflows
+    ).workflows
     const details = await getSessionDetails({
       account: owner.address,
       sessions: [
@@ -503,108 +399,11 @@ describe('internal core composition', () => {
     expect(invoke).not.toHaveBeenCalled()
   })
 
-  test('validateSession records code mismatches before catalog refusals; creation fails first', async () => {
-    const base = fixture()
-    const canonical = '0x1111111111111111111111111111111111111111' as const
-    const copy = '0x2222222222222222222222222222222222222222' as const
-    const getCode = vi.fn(async (_context: unknown, address: Address) => ({
-      code: address === canonical ? ('0x1234' as const) : ('0x5678' as const),
-    }))
-    const composition = createCoreComposition(base.context.sdk, {
-      ...base.dependencies,
-      rpc: {
-        forChain: () => ({ ...base.dependencies.rpc.forChain(), getCode }),
-      },
-    })
-    const definition = {
-      chain: baseChain,
-      owners: { type: 'ecdsa' as const, accounts: [owner] },
-      policyAddresses: {
-        universalAction: canonical,
-        universalActionCopies: [copy],
-      },
-    }
-    const result = await composition.project.validateSession(definition)
-    expect(result.refusals.map(({ code }) => code)).toEqual([
-      'UNIVERSAL_ACTION_COPY_CODE_MISMATCH',
-      'WRAPPED_NATIVE_TOKEN_UNSERVED',
-    ])
-    expect(getCode).toHaveBeenCalledTimes(2)
-    await expect(
-      composition.project.createSession(definition),
-    ).rejects.toMatchObject({ code: result.refusals[0].code })
-  })
-
-  test('online session creation and validation share served catalog and exact deployed-copy checks', async () => {
-    const base = fixture()
-    const getCode = vi.fn(async () => ({ code: '0x1234' as const }))
-    const getChainCatalog = vi.fn(
-      async () =>
-        new ChainCatalog({
-          [baseChain.id]: {
-            name: 'Base',
-            testnet: false,
-            supportedTokens: 'all',
-            wrappedNativeToken: {
-              symbol: 'WETH',
-              address: '0x4200000000000000000000000000000000000006',
-              decimals: 18,
-            },
-            settlement: SETTLEMENT_CATALOG[baseChain.id],
-          },
-          [arbitrum.id]: {
-            name: 'Arbitrum',
-            testnet: false,
-            supportedTokens: 'all',
-            settlement: SETTLEMENT_CATALOG[arbitrum.id],
-          },
-        }),
-    )
-    const composition = createCoreComposition(base.context.sdk, {
-      ...base.dependencies,
-      rpc: {
-        forChain: () => ({ ...base.dependencies.rpc.forChain(), getCode }),
-      },
-      orchestrator: { ...base.orchestrator, getChainCatalog },
-    })
-    const definition = {
-      chain: baseChain,
-      owners: { type: 'ecdsa' as const, accounts: [owner] },
-      account: owner.address,
-      crossChainPermits: [
-        {
-          from: {
-            chain: baseChain,
-            token: SETTLEMENT_CATALOG[baseChain.id].cctp!.usdc,
-            maxAmount: 100n,
-          },
-          to: {
-            chain: arbitrum,
-            token: SETTLEMENT_CATALOG[arbitrum.id].cctp!.usdc,
-          },
-          settlementLayers: ['CCTP' as const],
-        },
-      ],
-    }
-    const session = await composition.project.createSession(definition)
-    const validation = await composition.project.validateSession(definition)
-    expect(validation.refusals).toEqual([])
-    expect(validation.access).toEqual(session.access)
-    expect(session.settlementLayers).toEqual(['CCTP'])
-    expect(getCode).toHaveBeenCalled()
-    expect(getChainCatalog).toHaveBeenCalledTimes(2)
-    getCode.mockRejectedValueOnce(new Error('RPC unavailable'))
-    await expect(
-      composition.project.validateSession(definition),
-    ).rejects.toThrow('RPC unavailable')
-    expect(getChainCatalog).toHaveBeenCalledTimes(2)
-  })
-
   test('session details use coherent reads and require budget-reset consent', async () => {
     const base = fixture()
     const readContract = vi.fn(async () => 7n)
     const multicall = vi.fn(async () => [{ result: 7n }, { result: true }])
-    const composition = createCoreComposition(base.context.sdk, {
+    const composition = createAccountComposition(base.context, {
       ...base.dependencies,
       rpc: {
         forChain: () =>
@@ -622,7 +421,7 @@ describe('internal core composition', () => {
       }),
       lifetimeBudget: true as const,
     }
-    const workflows = composition.createAccount(base.context).workflows
+    const workflows = composition.workflows
     await expect(
       workflows.getSessionDetails(base.context, [session]),
     ).rejects.toThrow('already enabled')
@@ -638,77 +437,5 @@ describe('internal core composition', () => {
       workflows.getSessionDetails(base.context, [session]),
     ).rejects.toThrow('Could not read')
     expect(readContract).toHaveBeenCalledOnce()
-  })
-
-  test('createSession resolves the wrapped-native token from the chain catalog', async () => {
-    const base = fixture()
-    const weth = '0x4200000000000000000000000000000000000006'
-    const composition = createCoreComposition(base.context.sdk, {
-      ...base.dependencies,
-      orchestrator: {
-        ...base.orchestrator,
-        getChainCatalog: vi.fn(
-          async () =>
-            new ChainCatalog({
-              [baseChain.id]: {
-                name: 'Base',
-                testnet: false,
-                supportedTokens: 'all',
-                wrappedNativeToken: {
-                  symbol: 'WETH',
-                  address: weth,
-                  decimals: 18,
-                },
-              },
-            }),
-        ),
-      },
-    })
-
-    const session = await composition.project.createSession({
-      chain: baseChain,
-      owners: { type: 'ecdsa', accounts: [owner] },
-      permissions: [
-        {
-          abi: erc20Abi,
-          address: '0x1111111111111111111111111111111111111111',
-          functions: { transfer: {} },
-        },
-      ],
-    })
-
-    // The resolved wrapped-native token drives the injected native-wrap action.
-    expect(
-      session.actions.some(
-        (action) => action.actionTarget.toLowerCase() === weth,
-      ),
-    ).toBe(true)
-  })
-
-  test('createSession fails fast when the chain has no wrapped-native token', async () => {
-    const base = fixture()
-    const composition = createCoreComposition(base.context.sdk, {
-      ...base.dependencies,
-      orchestrator: {
-        ...base.orchestrator,
-        getChainCatalog: vi.fn(
-          async () =>
-            new ChainCatalog({
-              [baseChain.id]: {
-                name: 'Base',
-                testnet: false,
-                supportedTokens: 'all',
-              },
-            }),
-        ),
-      },
-    })
-
-    await expect(
-      composition.project.createSession({
-        chain: baseChain,
-        owners: { type: 'ecdsa', accounts: [owner] },
-      }),
-    ).rejects.toThrow('no wrapped-native token')
   })
 })

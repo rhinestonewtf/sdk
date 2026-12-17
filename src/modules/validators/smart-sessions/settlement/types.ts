@@ -2,9 +2,8 @@ import type { Address } from 'viem'
 import type { ServedStablecoin } from '../types'
 
 /**
- * The per-chain addresses a settlement-scoped session pins, as the
- * orchestrator's `GET /chains` serves them. A missing block means that layer
- * does not route on the chain.
+ * Addresses a settlement-scoped session pins on one chain.
+ * Omit layers that do not route on the chain.
  */
 export interface SettlementAddresses {
   readonly cctp?: {

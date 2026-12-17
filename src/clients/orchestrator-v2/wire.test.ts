@@ -33,29 +33,9 @@ const vectors: readonly {
   readonly body: unknown
 }[] = [
   {
-    source: 'src/intents/model.rs tests::body (parses_a_single_evm_leg)',
+    source: 'src/intents/new_intent.rs tests::parses_an_svm_leg',
     input: {
       intentId: 42n,
-      quoteId: 'q-1',
-      leg: { type: 'evm', chainId: 'eip155:8453', calls: [call] },
-    },
-    body: {
-      intentId: '42',
-      quoteId: 'q-1',
-      leg: {
-        type: 'evm',
-        chainId: 'eip155:8453',
-        calls: [
-          { to: '0x000000000000000000000000000000000000dEaD', data: '0xabcd' },
-        ],
-      },
-    },
-  },
-  {
-    source: 'src/intents/model.rs tests::parses_an_svm_leg',
-    input: {
-      intentId: 42n,
-      quoteId: 'q-1',
       leg: {
         type: 'svm',
         chainId: 'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp',
@@ -70,7 +50,6 @@ const vectors: readonly {
     },
     body: {
       intentId: '42',
-      quoteId: 'q-1',
       leg: {
         type: 'svm',
         chainId: 'solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp',
@@ -144,25 +123,25 @@ const vectors: readonly {
   },
 ]
 
-describe('orchestrator-v2 wire at 59c6892', () => {
+describe('orchestrator-v2 single-leg requests', () => {
   test.each(vectors)('sends the body of $source', ({ input, body }) => {
     expect(
       JSON.parse(JSON.stringify(toWireIntentRequest(input))),
     ).toStrictEqual(body)
   })
 
-  test('sends nothing beyond the model, so never dependsOn', () => {
+  test('omits quote, bridge and native value fields from widened inputs', () => {
     const widened = {
       intentId: 42n,
-      extra: 1,
+      quoteId: 'q-1',
+      bridge: { quoteId: 'q-1' },
       leg: {
         type: 'evm',
         chainId: 'eip155:8453',
         calls: [{ ...call, value: '1' }],
-        dependsOn: [{ type: 'evm', chainId: 'eip155:8453', calls: [call] }],
         extra: { nested: true },
       },
-    } as unknown as OrchestratorV2Intent
+    } as const
 
     expect(toWireIntentRequest(widened)).toStrictEqual({
       intentId: '42',

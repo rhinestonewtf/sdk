@@ -9,10 +9,6 @@ import { getSessionData } from '../modules/validators/smart-sessions/digest'
 import { resolveSessionData } from '../modules/validators/smart-sessions/resolve'
 import type { Session } from '../modules/validators/smart-sessions/types'
 import { toSession, validateSession } from '../smart-sessions/index'
-import {
-  createSession,
-  validateSession as validateOnline,
-} from './queries/session'
 
 const auth = { mode: 'apiKey' as const, apiKey: 'offline' }
 const owners = { type: 'ecdsa' as const, accounts: [accountA] }
@@ -47,17 +43,10 @@ describe('removed inputs fail before effects', () => {
 
   test.each([undefined, [], [{ type: 'permit2' }]])(
     'rejects present claimPolicies=%j on every definition entrypoint',
-    async (claimPolicies) => {
+    (claimPolicies) => {
       const fetch = vi.spyOn(globalThis, 'fetch')
       const sign = vi.spyOn(accountA, 'signTypedData')
       const widened = { ...definition, claimPolicies }
-      const sdk = new RhinestoneSDK({ auth })
-      await expect(sdk.createSession(widened)).rejects.toThrow(
-        /claimPolicies.*was removed/,
-      )
-      expect((await sdk.validateSession(widened)).refusals[0].code).toBe(
-        'REMOVED_CLAIM_POLICIES_INPUT',
-      )
       expect(() => toSession(widened)).toThrow(/claimPolicies.*was removed/)
       expect(() => resolveSessionData(widened)).toThrow(
         /claimPolicies.*was removed/,
@@ -65,35 +54,16 @@ describe('removed inputs fail before effects', () => {
       expect(validateSession(widened).refusals[0].code).toBe(
         'REMOVED_CLAIM_POLICIES_INPUT',
       )
-      const getChainCatalog = vi.fn()
-      const forChain = vi.fn()
-      const onlineInput = {
-        definition: widened,
-        orchestrator: { getChainCatalog },
-        rpc: { forChain },
-        environment: 'production' as const,
-      }
-      await expect(createSession(onlineInput as never)).rejects.toThrow(
-        /claimPolicies.*was removed/,
-      )
-      expect(
-        (await validateOnline(onlineInput as never)).refusals[0].code,
-      ).toBe('REMOVED_CLAIM_POLICIES_INPUT')
-      expect(getChainCatalog).not.toHaveBeenCalled()
-      expect(forChain).not.toHaveBeenCalled()
       expect(fetch).not.toHaveBeenCalled()
       expect(sign).not.toHaveBeenCalled()
     },
   )
 
-  test('inherited removed keys reject too', async () => {
+  test('inherited removed keys reject too', () => {
     const widened = Object.assign(
       Object.create({ claimPolicies: undefined }),
       definition,
     )
-    await expect(
-      new RhinestoneSDK({ auth }).createSession(widened),
-    ).rejects.toThrow(/was removed/)
     expect(() => toSession(widened)).toThrow(/was removed/)
     expect(
       () =>

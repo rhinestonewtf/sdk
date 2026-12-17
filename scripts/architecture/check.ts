@@ -37,11 +37,6 @@ const publishedBarrels = new Set([
 ])
 
 const workflowLayers = new Set(['execution', 'user-operations'])
-const orchestratorV2Paths = [
-  'src/execution/',
-  'src/clients/orchestrator-v2/',
-  'src/clients/http/',
-]
 const concreteClientFiles = new Set([
   'auth.ts',
   'client.ts',
@@ -52,7 +47,7 @@ const concreteClientFiles = new Set([
   'providers.ts',
   'reader.ts',
   'transport.ts',
-  'wire.gen.ts',
+  'wire.ts',
 ])
 
 function normalizePath(path: string): string {
@@ -72,8 +67,7 @@ function listSourceFiles(directory: string): string[] {
     if (
       !entry.name.endsWith('.ts') ||
       entry.name.endsWith('.test.ts') ||
-      entry.name.endsWith('.d.ts') ||
-      entry.name === 'wire.gen.ts'
+      entry.name.endsWith('.d.ts')
     ) {
       return []
     }
@@ -189,16 +183,6 @@ function edgeViolation(
     return fail(
       'no-public-barrels',
       'internal rewrite code imports a published barrel',
-    )
-  }
-
-  if (
-    orchestratorV2Paths.some((path) => edge.from.startsWith(path)) &&
-    edge.to.startsWith('src/clients/orchestrator/')
-  ) {
-    return fail(
-      'orchestrator-v2-isolation',
-      'the orchestrator-v2 path must not depend on the v1 orchestrator client or intent workflow',
     )
   }
 
@@ -319,26 +303,13 @@ function edgeViolation(
   }
 
   const publicInputTypeEdge =
-    (edge.typeOnly &&
-      edge.to === 'src/config/account.ts' &&
-      (edge.from === 'src/execution/types.ts' ||
-        edge.from === 'src/transactions/user-operations/types.ts')) ||
-    (edge.typeOnly &&
-      edge.from === 'src/config/account.ts' &&
-      edge.to === 'src/clients/orchestrator/public.ts')
+    edge.typeOnly &&
+    edge.to === 'src/config/account.ts' &&
+    (edge.from === 'src/execution/types.ts' ||
+      edge.from === 'src/transactions/user-operations/types.ts')
 
   if (forbiddenByLayer[fromLayer]?.has(toLayer) && !publicInputTypeEdge) {
     return fail('layer-direction', `${fromLayer} must not depend on ${toLayer}`)
-  }
-
-  if (
-    edge.from.startsWith('src/api/queries/') &&
-    (isConcreteClient(edge.to) || toLayer === 'api')
-  ) {
-    return fail(
-      'query-boundary',
-      'api queries use narrow ports and domain values only',
-    )
   }
 
   return undefined

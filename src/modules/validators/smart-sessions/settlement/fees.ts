@@ -78,7 +78,7 @@ export function servedFees(
   if (settlement === undefined) {
     throw refusal(
       'ALLOW_FEES_CATALOG_MISSING',
-      "crossChainPermits: allowFees needs the orchestrator's settlement addresses; create the session with sdk.createSession",
+      "crossChainPermits: allowFees needs the orchestrator's settlement addresses; pass options.settlement to toSession",
     )
   }
   const chain = settlement[chainId]

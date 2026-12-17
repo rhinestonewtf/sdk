@@ -92,7 +92,6 @@ export type AccountInvocationKind =
   | 'send-user-operation'
   | 'wait-for-execution'
   | 'get-address'
-  | 'get-portfolio'
   | 'get-owners'
   | 'get-validators'
   | 'get-executors'

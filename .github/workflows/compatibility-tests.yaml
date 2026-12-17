@@ -42,7 +42,7 @@ jobs:
         run: ./.github/scripts/test-${{ matrix.environment }}.sh
 
   release-package-contract:
-    if: github.base_ref == 'release'
+    if: github.base_ref == 'release' || github.base_ref == 'v4'
     runs-on: ubuntu-latest
 
     steps:
