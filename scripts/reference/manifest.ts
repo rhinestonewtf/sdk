@@ -12,7 +12,11 @@ export type SymbolEntry = {
   // A container resolves in the module that exports it.
   source: string
   // Owning interface/class for instance methods.
-  container?: 'RhinestoneAccountBase' | 'ManagedEvmAccount' | 'RhinestoneSDK'
+  container?:
+    | 'RhinestoneAccountBase'
+    | 'ManagedEvmAccount'
+    | 'ManagedSolanaAccount'
+    | 'RhinestoneSDK'
   // How the symbol is reached, for the Import/Usage section.
   callStyle:
     | 'function'
@@ -46,6 +50,14 @@ const accountMethod = (symbol: string, experimental = false): SymbolEntry => {
     experimental,
   }
 }
+
+const solanaMethod = (symbol: string): SymbolEntry => ({
+  kind: 'symbol',
+  symbol,
+  source: './solana',
+  container: 'ManagedSolanaAccount',
+  callStyle: 'accountMethod',
+})
 
 const action = (
   symbol: string,
@@ -213,6 +225,16 @@ export const manifest: Group[] = [
         symbol: 'createSolanaSwigId',
         source: './solana',
         callStyle: 'function',
+      },
+      {
+        kind: 'group',
+        group: 'Execution',
+        items: [
+          solanaMethod('prepareExecution'),
+          solanaMethod('signExecution'),
+          solanaMethod('submitExecution'),
+          solanaMethod('waitForExecution'),
+        ],
       },
     ],
   },

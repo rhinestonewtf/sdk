@@ -44,11 +44,8 @@ the template — every part below maps to a rendered section.
 ## Canonical location
 
 For methods on the account instance (the object returned by `createAccount`),
-put JSDoc on the capability interface member that exposes it:
-`RhinestoneAccountBase`, `ManagedTransactionAccount`, `ManagedEvmAccount`,
-`SolanaStandaloneAccount`, or `ManagedSolanaDeployment`. Do not put it on the
-composed `RhinestoneAccount` alias or an inner implementation; TypeDoc does not
-use those locations for the reference.
+put JSDoc on the member of the manifest entry's `container`;
+`scripts/reference/manifest.test.ts` fails when it has none.
 
 ## Patterns
 

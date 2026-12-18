@@ -7,6 +7,7 @@ export function createRenderer(context: {
   classComment?: (entry: SymbolEntry) => TDNode | undefined
 }) {
   const { nameToPage } = context
+  let container: string | undefined
   // All call signatures for a symbol (an overloaded method has more than one).
   function signaturesOf(node: TDNode, entry: SymbolEntry): TDNode[] {
     if (!node) return []
@@ -163,7 +164,9 @@ export function createRenderer(context: {
         if (p.kind === 'inline-tag' && p.tag === '@link') {
           const label = p.text?.trim() ?? ''
           const target = label.replace(/\(\)$/, '')
-          const page = nameToPage.get(target)
+          const page =
+            (container && nameToPage.get(`${container}#${target}`)) ??
+            nameToPage.get(target)
           return page ? `[${label}](/${page})` : `\`${label}\``
         }
         return p.text ?? ''
@@ -248,6 +251,8 @@ export function createRenderer(context: {
           'VM-neutral method; pass a configured VM. EVM addresses use `Address`, Solana addresses use `SolanaAddress`; widened configurations may also return `undefined`.',
         ManagedEvmAccount:
           'Requires a managed EVM account; unavailable on receiver-only and standalone Solana accounts.',
+        ManagedSolanaAccount:
+          'Requires a managed Solana account, configured with an `owner`; unavailable on address-only receivers.',
         RhinestoneSDK: '',
       }[entry.container ?? 'RhinestoneAccountBase']
       return `Method on an account instance returned by ${link}. ${capability}`
@@ -261,6 +266,7 @@ export function createRenderer(context: {
   }
 
   function renderPage(entry: SymbolEntry, node: TDNode): string {
+    container = entry.container
     const sigs = [...signaturesOf(node, entry)]
     const sig = sigs[0]
     const isCtor = entry.callStyle === 'constructor'

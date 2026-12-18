@@ -70,7 +70,7 @@ function findClientDataLiteral(
   )
 }
 
-function normalizeP256S(s: bigint): bigint {
+export function normalizeP256S(s: bigint): bigint {
   return s > P256_HALF_CURVE_ORDER ? P256_CURVE_ORDER - s : s
 }
 

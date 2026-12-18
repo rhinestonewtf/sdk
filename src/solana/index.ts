@@ -4,7 +4,10 @@
  */
 // biome-ignore lint/performance/noBarrelFile: published solana subpath
 export { createSolanaSwigId } from '../accounts/solana/address'
-export type { SolanaStandaloneAccount } from '../api/account'
+export type {
+  ManagedSolanaAccount,
+  SolanaStandaloneAccount,
+} from '../api/account'
 export type {
   SolanaAccountMeta,
   SolanaAddress,
@@ -21,3 +24,10 @@ export type {
   SolanaReceiverAccountConfig,
   SolanaStandaloneAccountConfig,
 } from '../config/account'
+export type {
+  PreparedSolanaExecution,
+  SignedSolanaExecution,
+  SolanaExecutionInput,
+  SolanaExecutionReceipt,
+  SubmittedSolanaExecution,
+} from '../execution/solana-types'

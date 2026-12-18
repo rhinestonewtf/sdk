@@ -70,8 +70,9 @@ symbols there.
 
 - Prose, params, returns come from JSDoc on the exported symbol. For
   account-instance methods, put the comment on the capability interface member
-  that exposes it (`RhinestoneAccountBase` or `ManagedEvmAccount`), not the
-  composed `RhinestoneAccount` alias or an implementation.
+  that exposes it (`RhinestoneAccountBase`, `ManagedEvmAccount` or
+  `ManagedSolanaAccount`), not the composed `RhinestoneAccount` alias or an
+  implementation.
 - Code samples come from `@example` blocks; without one a minimal snippet is
   synthesized from the signature.
 - `@remarks` renders as a `<Note>`; experimental entries get a `<Warning>`.

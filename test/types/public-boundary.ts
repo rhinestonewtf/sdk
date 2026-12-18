@@ -14,11 +14,13 @@ import {
 } from '../../src/evm/index'
 import type * as root from '../../src/index'
 import {
+  type PreparedExecution,
   type RhinestoneAccount,
   type RhinestoneAccountConfig,
   RhinestoneSDK,
   type SessionSigning,
   type SessionSigningContent,
+  type SignedExecution,
   type SignerSet,
 } from '../../src/index'
 import * as passkeySigning from '../../src/signing/passkeys'
@@ -160,6 +162,62 @@ async function crossVmAccountSurface() {
   void nativeSolana
 }
 void crossVmAccountSurface
+
+async function solanaExecutionSurface(
+  instruction: solanaEntry.SolanaInstruction,
+) {
+  const sdk = new RhinestoneSDK({
+    auth: { mode: 'apiKey' as const, apiKey: 'types' },
+    useDevContracts: true,
+  })
+  const solanaOwner = { type: 'ecdsa', account: owner } as const
+  const standalone = await sdk.createAccount({ solana: { owner: solanaOwner } })
+  const swigAccount: solanaEntry.ManagedSolanaAccount = standalone
+  const prepared: solanaEntry.PreparedSolanaExecution =
+    await standalone.prepareExecution({
+      chain: solanaEntry.solanaDevnet,
+      instructions: [instruction],
+    })
+  const signed: solanaEntry.SignedSolanaExecution =
+    await standalone.signExecution(prepared)
+  const submitted: solanaEntry.SubmittedSolanaExecution =
+    await standalone.submitExecution(signed)
+  const receipt: solanaEntry.SolanaExecutionReceipt =
+    await standalone.waitForExecution(submitted, { timeout: 1 })
+  // @ts-expect-error a Solana-only account cannot run EVM calls
+  standalone.prepareExecution({ chain: mainnet, calls: [{ to: recipient }] })
+  const devnet = solanaEntry.solanaDevnet
+  // @ts-expect-error instructions must not be empty
+  standalone.prepareExecution({ chain: devnet, instructions: [] })
+
+  const both = await sdk.createAccount({
+    evm: accountConfig,
+    solana: { owner: solanaOwner },
+  })
+  const evmPrepared: PreparedExecution = await both.prepareExecution({
+    chain: mainnet,
+    calls: [{ to: recipient }],
+  })
+  const solanaSigned: solanaEntry.SignedSolanaExecution =
+    await both.signExecution(
+      await both.prepareExecution({
+        chain: solanaEntry.solanaDevnet,
+        instructions: [instruction],
+      }),
+    )
+  const evmSigned: SignedExecution = await both.signExecution(evmPrepared)
+
+  const receiver = await sdk.createAccount({
+    solana: { address: solanaAddress('11111111111111111111111111111111') },
+  })
+  // @ts-expect-error an address-only receiver cannot execute
+  receiver.prepareExecution({
+    chain: solanaEntry.solanaDevnet,
+    instructions: [instruction],
+  })
+  void [swigAccount, receipt, solanaSigned, evmSigned]
+}
+void solanaExecutionSurface
 
 async function declareWidenedConfig(sdk: RhinestoneSDK) {
   const config = null as unknown as RhinestoneAccountConfig

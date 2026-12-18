@@ -63,7 +63,17 @@ describe('reference rendering', () => {
 
   it('preserves the reference pages and applies action policy to action builders', () => {
     const pages = leaves(manifest)
-    expect(pages).toHaveLength(44)
+    expect(pages).toHaveLength(48)
+    expect(
+      pages
+        .filter((page) => page.container === 'ManagedSolanaAccount')
+        .map((page) => page.symbol),
+    ).toEqual([
+      'prepareExecution',
+      'signExecution',
+      'submitExecution',
+      'waitForExecution',
+    ])
     const actions = pages.filter((page) => page.callStyle === 'action')
     expect(actions).toHaveLength(21)
     for (const action of actions) {
@@ -71,6 +81,41 @@ describe('reference rendering', () => {
         'account.prepareExecution',
       )
     }
+  })
+
+  it('links a method name shared by two account capabilities to the page of the same capability', () => {
+    const linking = createRenderer({
+      nameToPage: new Map([
+        ['signExecution', null],
+        ['ManagedEvmAccount#signExecution', 'account/sign-execution'],
+        ['ManagedSolanaAccount#signExecution', 'solana/sign-execution'],
+      ]),
+    })
+    const page = (container: SymbolEntry['container']) =>
+      linking.renderPage(
+        { ...entry('prepareExecution', 'accountMethod'), container },
+        {
+          signatures: [
+            {
+              parameters: [],
+              type: ref('Prepared'),
+              comment: {
+                summary: [
+                  { kind: 'text', text: 'Prepare a run.\n\nThen call ' },
+                  { kind: 'inline-tag', tag: '@link', text: 'signExecution' },
+                ],
+              },
+            },
+          ],
+        },
+      )
+    expect(page('ManagedSolanaAccount')).toContain(
+      '[signExecution](/solana/sign-execution)',
+    )
+    expect(page('ManagedEvmAccount')).toContain(
+      '[signExecution](/account/sign-execution)',
+    )
+    expect(page(undefined)).toContain('`signExecution`')
   })
 
   it('omits defaults and optional tails, preserving positional holes and avoiding shadowing', () => {

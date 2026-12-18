@@ -46,6 +46,20 @@ export function compressedCurvePoint(
   return bytesToHex(new Uint8Array([prefix, ...point.subarray(0, 32)]))
 }
 
+export function uncompressedCurvePoint(
+  curve: keyof typeof CURVES,
+  value: Hex,
+): Hex | undefined {
+  const compressed = compressedCurvePoint(curve, value)
+  if (!compressed) return undefined
+  const params = CURVES[curve]
+  const x = BigInt(`0x${compressed.slice(4)}`)
+  const root = modPow(curveSide(params, x), (params.p + 1n) / 4n, params.p)
+  const odd = compressed.startsWith('0x03')
+  const y = (root % 2n === 1n) === odd ? root : params.p - root
+  return `0x04${compressed.slice(4)}${y.toString(16).padStart(64, '0')}`
+}
+
 function uncompressedPoint(bytes: Uint8Array): Uint8Array | undefined {
   if (bytes.length === 64) return bytes
   if (bytes.length === 65 && bytes[0] === 4) return bytes.subarray(1)

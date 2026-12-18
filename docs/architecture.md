@@ -20,8 +20,9 @@ than letting legacy credentials override or disappear beside current auth.
 
 The public account configuration is composite: EVM and Solana entries are
 independent managed or address-only branches. `api/accounts.ts` captures the
-configuration and exposes EVM workflows only for a managed EVM entry. Other
-handles share the same address-only implementation.
+configuration and exposes EVM workflows for a managed EVM entry and Swig
+execution for a managed Solana entry. Address-only handles expose only
+`getAddress`.
 
 `config/solana.ts` resolves a receiver or a Swig offline. `config.solana.swig`
 holds the state account; `getAddress('solana')` returns its wallet. For an
@@ -98,6 +99,7 @@ same chain for the same account. Everything else is surfaced unchanged.
 | ----------------------- | ----------------------------------------- | ---------------------------- |
 | Orchestrator v2         | Intent submission (`POST /intents`)       | HTTP (`clients/orchestrator-v2/`) |
 | RPC | Account state and execution logs | `clients/rpc/` (viem peer) |
+| Solana RPC | Slots, Swig state and Swig transactions | `clients/solana/` (JSON-RPC over `fetch`) |
 
 Orchestrator v2 stores an intent before forwarding it. A failed submission
 can still execute, so a replacement needs proof that the signed operation

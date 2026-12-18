@@ -45,6 +45,17 @@ class CallValueNotSupportedError extends ExecutionError {
   }
 }
 
+/** A Solana instruction cannot run inside a Swig execution. */
+class SolanaInstructionNotSupportedError extends ExecutionError {
+  constructor(params: { instructionIndex: number; reason: string }) {
+    super({
+      message: `Instruction ${params.instructionIndex} cannot run inside a Swig execution: ${params.reason}.`,
+      context: { ...params },
+      errorType: 'SolanaInstructionNotSupported',
+    })
+  }
+}
+
 /** A signed deadline is invalid or unsupported on the selected chain. */
 class InvalidOperationExpiryError extends ExecutionError {
   constructor(params: {
@@ -64,7 +75,7 @@ class InvalidOperationExpiryError extends ExecutionError {
   }
 }
 
-/** A submitted execution's signed expiry passed on a finalized block without it running. */
+/** A signed execution expired without running, and that is final. */
 class ExecutionExpiredError extends ExecutionError {
   constructor(params: { chainId: number; intentId: bigint; expires: bigint }) {
     super({
@@ -91,6 +102,13 @@ export function isCallValueNotSupportedError(
   error: unknown,
 ): error is CallValueNotSupportedError {
   return error instanceof CallValueNotSupportedError
+}
+
+/** Check for a Solana instruction a Swig execution cannot run. */
+export function isSolanaInstructionNotSupportedError(
+  error: unknown,
+): error is SolanaInstructionNotSupportedError {
+  return error instanceof SolanaInstructionNotSupportedError
 }
 
 /** Check for an invalid or unsupported execution deadline. */
@@ -124,5 +142,6 @@ export {
   ExecutionError,
   ExecutionExpiredError,
   InvalidOperationExpiryError,
+  SolanaInstructionNotSupportedError,
   WaitForExecutionTimeoutError,
 }

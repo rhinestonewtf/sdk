@@ -24,14 +24,19 @@ import {
   AccountVmNotConfiguredError,
   InvalidAccountConfigError,
 } from '../errors/capability'
+import { createSolanaAccountExecution } from '../execution/solana-account'
 import {
   createAccountFacade,
   getEvmAddress,
   type RhinestoneAccount,
   type RhinestoneAccountBase,
 } from './account'
-import { createConfiguredCoreComposition } from './compose'
+import {
+  createConfiguredCoreComposition,
+  createSwigDependencies,
+} from './compose'
 import type { CoreComposition } from './compose-types'
+import { executionMethods, swigSigner } from './solana'
 
 export interface SdkComposition {
   readonly composition: CoreComposition<LegacyAccountConfig<unknown>>
@@ -116,13 +121,25 @@ export function attachAccount<const C extends RhinestoneAccountConfig>(
     ...(managedEvm ? { evm: managedEvm } : {}),
     ...(solana ? { solana: solana.config } : {}),
   }) as RhinestoneAccountBase<C>['config']
+  const solanaExecution =
+    solana?.managed &&
+    createSolanaAccountExecution({
+      swig: solana.managed.swig,
+      wallet: solana.address,
+      signer: swigSigner(solana.managed.owner),
+      ...createSwigDependencies(composition.config),
+    })
   if (managedEvm) {
-    return createAccountFacade<C>(
+    const account = createAccountFacade<C>(
       managedEvm,
       captured,
       composition,
       solana?.address,
     )
+    return {
+      ...account,
+      ...executionMethods(solanaExecution, account),
+    } as RhinestoneAccount<C>
   }
 
   const account: RhinestoneAccountBase<C> = {
@@ -132,6 +149,7 @@ export function attachAccount<const C extends RhinestoneAccountConfig>(
       if (vm === 'solana' && solana) return solana.address as never
       throw new AccountVmNotConfiguredError(String(vm))
     },
+    ...(solanaExecution ? executionMethods(solanaExecution) : {}),
   }
   return Object.freeze(account) as RhinestoneAccount<C>
 }

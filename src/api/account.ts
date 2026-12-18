@@ -28,6 +28,13 @@ import { AccountVmNotConfiguredError } from '../errors/capability'
 import { createAccountExecution } from '../execution/account'
 import { assertNoCallValue } from '../execution/operation'
 import type {
+  PreparedSolanaExecution,
+  SignedSolanaExecution,
+  SolanaExecutionInput,
+  SolanaExecutionReceipt,
+  SubmittedSolanaExecution,
+} from '../execution/solana-types'
+import type {
   ExecutionInput,
   ExecutionReceipt,
   PreparedExecution,
@@ -108,6 +115,97 @@ export interface RhinestoneAccountBase<
     : NativeAddress<Vm> | undefined
 }
 
+/** Sponsored execution of Solana instructions through the account's Swig. */
+export interface ManagedSolanaAccount {
+  /**
+   * Prepare Solana instructions for the account's Swig to run.
+   *
+   * Reads the Swig and finds the role its configured owner signs for, so the
+   * Swig must already exist. The instructions run in order with the Swig
+   * wallet as their only signer. The relayer pays the fee and sets the
+   * compute budget.
+   * @param input The Solana cluster and the instructions to run.
+   * @returns The handle to pass to `signExecution`.
+   * @throws SolanaInstructionNotSupportedError when an instruction needs another signer or sets the compute budget
+   * @throws UnsupportedAccountCapabilityError when the cluster is not supported, or the Swig does not exist, uses the legacy layout or has no role for the owner
+   * @example
+   * ```ts
+   * import { solanaDevnet } from '@rhinestone/sdk/solana'
+   *
+   * const prepared = await account.prepareExecution({
+   *   chain: solanaDevnet,
+   *   instructions: [instruction],
+   * })
+   * ```
+   * @see {@link signExecution}
+   */
+  prepareExecution(
+    input: SolanaExecutionInput,
+  ): Promise<PreparedSolanaExecution>
+  /**
+   * Sign a prepared Solana execution with the Swig's owner.
+   *
+   * The signature commits to the current slot and the role's next counter. It
+   * expires 60 slots later, about 24 seconds, so submit it right away.
+   * `expires` counts only the time left once the owner has signed.
+   * @param prepared The original handle from this account's `prepareExecution`.
+   * @returns The signed instructions and the intent ID to submit them under.
+   * @throws ExecutionExpiredError when the owner took longer than the 60 slots to sign; prepare and sign again
+   * @throws UnsupportedAccountCapabilityError when `prepared` is not an original handle of this account instance, or a passkey assertion exceeds what the Swig program accepts
+   * @example
+   * ```ts
+   * const signed = await account.signExecution(prepared)
+   * ```
+   * @see {@link submitExecution}
+   */
+  signExecution(
+    prepared: PreparedSolanaExecution,
+  ): Promise<SignedSolanaExecution>
+  /**
+   * Submit a signed Solana execution for sponsored relay.
+   *
+   * Sends the signed instructions to the Rhinestone orchestrator, which relays
+   * them on the execution's cluster. Submission never signs. It is available
+   * only in the development environment (`useDevContracts: true`) for now.
+   *
+   * Only `IntentRejectedError` proves the execution was not stored. After any
+   * other failure it can still run until it expires.
+   * @param signed The unchanged result of this account's `signExecution`.
+   * @returns The submitted execution to pass to `waitForExecution`.
+   * @throws IntentRejectedError when the orchestrator refuses the execution; nothing was stored
+   * @throws UnsupportedAccountCapabilityError when `signed` is not an unchanged `signExecution` result of this account instance, or the SDK runs in production
+   * @example
+   * ```ts
+   * const submitted = await account.submitExecution(signed)
+   * ```
+   * @see {@link waitForExecution}
+   */
+  submitExecution(
+    signed: SignedSolanaExecution,
+  ): Promise<SubmittedSolanaExecution>
+  /**
+   * Wait for a submitted Solana execution to land.
+   *
+   * Searches the Swig's transactions through the cluster's public RPC for the
+   * signed instructions. Expiry is reported only after a finalized slot passes
+   * the signature's last valid slot and a finalized search of that window
+   * found no run, so it is final and safe to re-sign.
+   * @param submitted The handle returned by this account's `submitExecution`.
+   * @param options `timeout` in milliseconds, three minutes by default.
+   * @returns The signature and slot of the transaction that ran the execution.
+   * @throws ExecutionExpiredError when the signature expired without the execution running
+   * @throws WaitForExecutionTimeoutError when `timeout` elapsed first
+   * @example
+   * ```ts
+   * const { signature } = await account.waitForExecution(submitted)
+   * ```
+   */
+  waitForExecution(
+    submitted: SubmittedSolanaExecution,
+    options?: WaitForExecutionOptions,
+  ): Promise<SolanaExecutionReceipt>
+}
+
 /**
  * A managed Solana account without a managed EVM account.
  *
@@ -117,7 +215,8 @@ export interface SolanaStandaloneAccount<
   C extends RhinestoneAccountConfig = Readonly<{
     solana: SolanaStandaloneAccountConfig
   }>,
-> extends RhinestoneAccountBase<C> {}
+> extends RhinestoneAccountBase<C>,
+    ManagedSolanaAccount {}
 
 /** Full EVM management, signing, execution and account-read capabilities. */
 export interface ManagedEvmAccount<
@@ -359,9 +458,10 @@ export type RhinestoneAccount<
 > = RhinestoneAccountBase<C> &
   (HasManagedEvm<C> extends true
     ? ManagedEvmAccount<C>
-    : HasManagedSolana<C> extends true
-      ? SolanaStandaloneAccount<C>
-      : Readonly<Record<never, never>>)
+    : Readonly<Record<never, never>>) &
+  (HasManagedSolana<C> extends true
+    ? ManagedSolanaAccount
+    : Readonly<Record<never, never>>)
 
 export function getEvmAddress(
   composition: CoreComposition<LegacyAccountConfig<unknown>>,
